@@ -26,15 +26,6 @@ namespace MultiplayerMegabonk.Net
             Control = new NetControl();
             Coop.Net = Control;
 
-            try
-            {
-                NativeLibs.Register(
-                    Path.Combine(Paths.GameRootPath, "Megabonk_Data", "Plugins", "x86_64", "steam_api64.dll"),
-                    Path.Combine(Paths.BepInExAssemblyDirectory, "dobby.dll"));
-                SteamCallbacks.Install();
-            }
-            catch (Exception e) { Plugin.Log.LogError($"[NET] Steam indisponible (UDP reste utilisable) : {e.Message}"); }
-
             // Steam lance le jeu avec "+connect_lobby <id>" quand on accepte une invitation, jeu ferme.
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i + 1 < args.Length; i++)
@@ -44,5 +35,10 @@ namespace MultiplayerMegabonk.Net
             IL2CPPChainloader.AddUnityComponent(typeof(NetBehaviour));
             Plugin.Log.LogInfo("[NET] module charge (F6 heberger UDP, F7 rejoindre, F8 ping, F9 quitter, F10 lobby Steam, F11 inviter)");
         }
+
+        /// <summary>Charge les DLL natives. Appele seulement a la premiere demande Steam ; sans effet ensuite.</summary>
+        internal static void LoadNative() => NativeLibs.Register(
+            Path.Combine(Paths.GameRootPath, "Megabonk_Data", "Plugins", "x86_64", "steam_api64.dll"),
+            Path.Combine(Paths.BepInExAssemblyDirectory, "dobby.dll"));
     }
 }

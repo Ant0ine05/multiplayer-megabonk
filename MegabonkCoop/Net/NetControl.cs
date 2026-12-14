@@ -21,13 +21,28 @@ namespace MultiplayerMegabonk.Net
         public NetState State { get; private set; } = NetState.Idle;
         public event Action<NetState> OnStateChanged;
 
+        /// <summary>Vrai si le jeu a initialise Steam. Charge les DLL au besoin, sans poser de hook.</summary>
         public bool SteamAvailable
         {
             get
             {
-                try { return SteamCallbacks.Installed && SteamNative.SteamAPI_SteamMatchmaking_v009() != IntPtr.Zero; }
+                try { return SteamReady(); }
                 catch (Exception) { return false; }
             }
+        }
+
+        static bool SteamReady()
+        {
+            NetModule.LoadNative();
+            return SteamNative.SteamAPI_SteamMatchmaking_v009() != IntPtr.Zero;
+        }
+
+        // Seul endroit qui pose le hook natif : au premier Host/Join Steam, jamais en solo ni en UDP.
+        static bool EnsureSteam()
+        {
+            if (!SteamReady()) { Plugin.Log.LogError("[NET] Steam indisponible"); return false; }
+            SteamCallbacks.Install();
+            return true;
         }
 
         internal NetControl()
@@ -48,7 +63,7 @@ namespace MultiplayerMegabonk.Net
                 if (mode == NetMode.Udp) Core.StartHost(new UdpLink(NetModule.Port.Value));
                 else
                 {
-                    if (!SteamAvailable) { Plugin.Log.LogError("[NET] Steam indisponible"); return false; }
+                    if (!EnsureSteam()) return false;
                     var matchmaking = SteamNative.SteamAPI_SteamMatchmaking_v009();
                     SteamCallbacks.PendingCall = SteamNative.SteamAPI_ISteamMatchmaking_CreateLobby(matchmaking, 1 /* amis */, Core.MaxPlayers);
                     _pending = NetState.Hosting;
@@ -73,12 +88,12 @@ namespace MultiplayerMegabonk.Net
                 }
                 else
                 {
-                    if (!SteamAvailable) { Plugin.Log.LogError("[NET] Steam indisponible"); return false; }
                     if (!ulong.TryParse(target, NumberStyles.None, CultureInfo.InvariantCulture, out var lobby) || lobby == 0)
                     {
                         Plugin.Log.LogError($"[NET] identifiant de lobby Steam invalide : '{target}'");
                         return false;
                     }
+                    if (!EnsureSteam()) return false;
                     var matchmaking = SteamNative.SteamAPI_SteamMatchmaking_v009();
                     SteamCallbacks.PendingCall = SteamNative.SteamAPI_ISteamMatchmaking_JoinLobby(matchmaking, lobby);
                     _pending = NetState.Joining;
