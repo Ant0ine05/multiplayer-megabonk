@@ -1,3 +1,4 @@
+using System;
 using Assets.Scripts.Actors.Player;
 using UnityEngine;
 
@@ -26,9 +27,21 @@ namespace MultiplayerMegabonk.Players
             s.ModelScale = model.lossyScale.ToNet();
             if (renderer == null) return s;
 
-            s.Skin = SkinIndex(renderer, player.character);
-            CaptureAnimator(renderer.animator, s);
+            // Des methodes Unity peuvent manquer dans le build IL2CPP : le decor ne doit jamais bloquer l'envoi.
+            try { s.Skin = SkinIndex(renderer, player.character); }
+            catch (Exception e) { WarnOnce(ref _skinWarned, "skin non lu", e); }
+            try { CaptureAnimator(renderer.animator, s); }
+            catch (Exception e) { WarnOnce(ref _animWarned, "animation non lue", e); }
             return s;
+        }
+
+        private static bool _skinWarned, _animWarned;
+
+        private static void WarnOnce(ref bool done, string what, Exception e)
+        {
+            if (done) return;
+            done = true;
+            Plugin.Log.LogWarning($"[GHOST] {what} : {e.Message}");
         }
 
         private static int SkinIndex(PlayerRenderer renderer, ECharacter character)
@@ -49,20 +62,6 @@ namespace MultiplayerMegabonk.Players
             var info = animator.GetCurrentAnimatorStateInfo(0);
             s.AnimState = info.fullPathHash;
             s.AnimTime = info.normalizedTime;
-
-            int count = animator.parameterCount;
-            var values = new float[count];
-            for (int i = 0; i < count; i++)
-            {
-                var p = animator.GetParameter(i);
-                switch (p.type)
-                {
-                    case AnimatorControllerParameterType.Float: values[i] = animator.GetFloat(p.nameHash); break;
-                    case AnimatorControllerParameterType.Int: values[i] = animator.GetInteger(p.nameHash); break;
-                    case AnimatorControllerParameterType.Bool: values[i] = animator.GetBool(p.nameHash) ? 1f : 0f; break;
-                }
-            }
-            s.AnimParams = values;
         }
 
         public static System.Numerics.Vector3 ToNet(this Vector3 v) => new System.Numerics.Vector3(v.x, v.y, v.z);

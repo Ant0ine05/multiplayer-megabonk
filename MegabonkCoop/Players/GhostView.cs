@@ -15,7 +15,7 @@ namespace MultiplayerMegabonk.Players
         private readonly Transform _model;
         private readonly Animator _animator;
         private readonly TextMesh _label;
-        private int _lastAnimState;
+        private bool _animFailed;
 
         public int Character { get; }
         public int Skin { get; }
@@ -40,6 +40,17 @@ namespace MultiplayerMegabonk.Players
 
             // Parent inactif : les Awake du prefab ne tournent pas avant qu'on l'ait desarme.
             var root = new GameObject($"CoopGhost_{playerId}");
+            try { return Build(root, playerId, character, skin, data, characterData, localAnimator, sameCharacterAsLocal); }
+            catch
+            {
+                UnityEngine.Object.Destroy(root);   // pas de reste a chaque nouvelle tentative
+                throw;
+            }
+        }
+
+        private static GhostView Build(GameObject root, int playerId, int character, int skin, DataManager data,
+            CharacterData characterData, Animator localAnimator, bool sameCharacterAsLocal)
+        {
             root.SetActive(false);
             var model = UnityEngine.Object.Instantiate(characterData.prefab, root.transform);
             Disarm(model);
@@ -47,16 +58,23 @@ namespace MultiplayerMegabonk.Players
             var animator = model.GetComponentInChildren<Animator>(true);
             if (animator != null)
             {
-                animator.fireEvents = false;       // pas de bruits de pas ni d'effets lies a MyPlayer
-                animator.applyRootMotion = false;  // la position vient du reseau
-                if (animator.runtimeAnimatorController == null && sameCharacterAsLocal && localAnimator != null)
-                    animator.runtimeAnimatorController = localAnimator.runtimeAnimatorController;
+                try
+                {
+                    animator.fireEvents = false;       // pas de bruits de pas ni d'effets lies a MyPlayer
+                    animator.applyRootMotion = false;  // la position vient du reseau
+                    animator.speed = 0f;               // le temps d'animation vient aussi du reseau
+                    if (animator.runtimeAnimatorController == null && sameCharacterAsLocal && localAnimator != null)
+                        animator.runtimeAnimatorController = localAnimator.runtimeAnimatorController;
+                }
+                catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] animator non configure : {e.Message}"); }
             }
 
             try { ApplySkin(model, data, character, skin); }
             catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] skin non applique : {e.Message}"); }
 
-            var label = CreateLabel(root.transform);
+            TextMesh label = null;
+            try { label = CreateLabel(root.transform); }
+            catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] nom non affiche : {e.Message}"); }
             root.SetActive(true);
             model.SetActive(true);
 
@@ -115,14 +133,12 @@ namespace MultiplayerMegabonk.Players
             // Selon ce que le build IL2CPP a conserve, l'une ou l'autre methode peut manquer.
             try { var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (f != null) return f; }
             catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] police integree indisponible : {e.Message}"); }
-            try { var f = Font.CreateDynamicFontFromOSFont("Arial", 64); if (f != null) return f; }
-            catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] police systeme indisponible : {e.Message}"); }
             try { var all = Resources.FindObjectsOfTypeAll<Font>(); if (all != null && all.Length > 0) return all[0]; }
             catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] recherche de police impossible : {e.Message}"); }
             return null;
         }
 
-        public void Apply(Vector3 position, Quaternion rotation, PlayerState state)
+        public void Apply(Vector3 position, Quaternion rotation, float animTime, PlayerState state)
         {
             _model.SetPositionAndRotation(position, rotation);
             _model.localScale = state.ModelScale.ToUnity();   // le parent est a l'echelle 1
@@ -135,32 +151,24 @@ namespace MultiplayerMegabonk.Players
                 var cam = Camera.main;
                 if (cam != null) t.rotation = cam.transform.rotation;
             }
-            ApplyAnimation(state);
+            ApplyAnimation(state.AnimState, animTime);
         }
 
-        private void ApplyAnimation(PlayerState state)
+        /// <summary>
+        /// Rejoue l'etat et l'instant de l'animation du joueur distant. Les parametres de l'Animator ne sont
+        /// pas lisibles dans ce build (GetParameter est strippee), on ne laisse donc pas ses transitions decider.
+        /// </summary>
+        private void ApplyAnimation(int stateHash, float time)
         {
-            if (_animator == null || _animator.runtimeAnimatorController == null) return;
-
-            int count = Math.Min(_animator.parameterCount, state.AnimParams.Length);
-            for (int i = 0; i < count; i++)
+            if (_animFailed || stateHash == 0 || _animator == null || _animator.runtimeAnimatorController == null) return;
+            try
             {
-                var p = _animator.GetParameter(i);
-                float v = state.AnimParams[i];
-                switch (p.type)
-                {
-                    case AnimatorControllerParameterType.Float: _animator.SetFloat(p.nameHash, v); break;
-                    case AnimatorControllerParameterType.Int: _animator.SetInteger(p.nameHash, (int)v); break;
-                    case AnimatorControllerParameterType.Bool: _animator.SetBool(p.nameHash, v > 0.5f); break;
-                }
+                if (_animator.HasState(0, stateHash)) _animator.Play(stateHash, 0, time);
             }
-
-            // Les triggers ne sont pas lisibles : on recale sur l'etat distant quand il change.
-            if (state.AnimState != 0 && state.AnimState != _lastAnimState)
+            catch (Exception e)
             {
-                _lastAnimState = state.AnimState;
-                if (_animator.GetCurrentAnimatorStateInfo(0).fullPathHash != state.AnimState && _animator.HasState(0, state.AnimState))
-                    _animator.CrossFade(state.AnimState, 0.1f, 0, state.AnimTime % 1f);
+                _animFailed = true;
+                Plugin.Log.LogWarning($"[GHOST] animation non appliquee : {e.Message}");
             }
         }
 
@@ -169,7 +177,6 @@ namespace MultiplayerMegabonk.Players
             if (_root != null && _root.activeSelf != visible)
             {
                 _root.SetActive(visible);
-                _lastAnimState = 0;   // l'Animator repart de son etat initial
             }
         }
 

@@ -8,8 +8,7 @@ namespace MultiplayerMegabonk.Players
     /// <summary>Etat d'un joueur tel qu'envoye sur Channels.Players. Aucun type Unity ici : testable hors du jeu.</summary>
     internal sealed class PlayerState
     {
-        private const byte Version = 1;
-        private const int MaxParams = 64;
+        private const byte Version = 2;
         private const int MaxNameChars = 24;
 
         public uint Seq;
@@ -24,7 +23,6 @@ namespace MultiplayerMegabonk.Players
         public Vector3 ModelScale = Vector3.One;
         public int AnimState;          // fullPathHash du layer 0
         public float AnimTime;         // normalizedTime
-        public float[] AnimParams = Array.Empty<float>();  // dans l'ordre des parametres de l'Animator
 
         public byte[] Serialize()
         {
@@ -44,9 +42,6 @@ namespace MultiplayerMegabonk.Players
             Write(w, ModelScale);
             w.Write(AnimState);
             w.Write(AnimTime);
-            int n = Math.Min(AnimParams.Length, MaxParams);
-            w.Write((byte)n);
-            for (int i = 0; i < n; i++) w.Write(AnimParams[i]);
             w.Flush();
             return ms.ToArray();
         }
@@ -76,11 +71,6 @@ namespace MultiplayerMegabonk.Players
                     AnimState = r.ReadInt32(),
                     AnimTime = r.ReadSingle()
                 };
-                int n = r.ReadByte();
-                if (n > MaxParams) return false;
-                s.AnimParams = new float[n];
-                for (int i = 0; i < n; i++) s.AnimParams[i] = r.ReadSingle();
-
                 if (!double.IsFinite(s.Time) || !Finite(s.Position) || !Finite(s.ModelPosition) || !Finite(s.ModelScale)
                     || !float.IsFinite(s.ModelRotation.LengthSquared()) || !float.IsFinite(s.AnimTime))
                     return false;

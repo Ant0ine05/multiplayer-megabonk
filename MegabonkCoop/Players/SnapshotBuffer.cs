@@ -42,10 +42,11 @@ namespace MultiplayerMegabonk.Players
         }
 
         /// <summary>Etat interpole a afficher a l'instant local 'now'.</summary>
-        public bool TrySample(double now, out Vector3 position, out Vector3 modelPosition, out Quaternion rotation, out PlayerState discrete)
+        public bool TrySample(double now, out Vector3 position, out Vector3 modelPosition, out Quaternion rotation, out float animTime, out PlayerState discrete)
         {
             position = modelPosition = default;
             rotation = Quaternion.Identity;
+            animTime = 0f;
             discrete = null;
             if (_states.Count == 0) return false;
 
@@ -67,6 +68,10 @@ namespace MultiplayerMegabonk.Players
             modelPosition = Vector3.Lerp(a.ModelPosition, b.ModelPosition, k);
             rotation = Quaternion.Slerp(a.ModelRotation, b.ModelRotation, Math.Min(k, 1f));
             discrete = k >= 1f ? b : a;
+            // Meme etat qui avance : on interpole. Changement d'etat ou redemarrage : on garde la valeur recue.
+            animTime = a.AnimState == b.AnimState && b.AnimTime >= a.AnimTime
+                ? a.AnimTime + (b.AnimTime - a.AnimTime) * k
+                : discrete.AnimTime;
             return true;
         }
     }

@@ -112,7 +112,7 @@ namespace MultiplayerMegabonk.Players
         private void UpdateRemote(int id, Remote remote, MyPlayer local, double now)
         {
             if (now - remote.LastReceived > HideAfter) { remote.View?.SetVisible(false); return; }
-            if (!remote.Buffer.TrySample(now, out var position, out var modelPosition, out var r, out var state)) return;
+            if (!remote.Buffer.TrySample(now, out var position, out var modelPosition, out var r, out var animTime, out var state)) return;
             remote.Position = position.ToUnity();
 
             var view = remote.View;
@@ -131,7 +131,7 @@ namespace MultiplayerMegabonk.Players
                 if (view == null) return;
             }
             view.SetVisible(true);
-            view.Apply(modelPosition.ToUnity(), new Quaternion(r.X, r.Y, r.Z, r.W), state);
+            view.Apply(modelPosition.ToUnity(), new Quaternion(r.X, r.Y, r.Z, r.W), animTime, state);
         }
 
         private void Clear()
