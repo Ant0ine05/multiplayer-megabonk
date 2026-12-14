@@ -160,13 +160,13 @@ Git : ne fais JAMAIS git add / commit / push (c est moi qui le fais). À la fin,
 | S0 Socle et contrats | ✅ | commit `ec272ea`, build OK, `deploy.ps1` testé |
 | S1 Transport | ✅ UDP validé à 2 instances ; Steam non testé | hook Steam à la demande, INetControl OK |
 | S2 Joueur distant | ✅ validé en jeu (solo test + réseau réel) | nom en IMGUI |
-| S3 Ennemis | ✅ validé à 2 instances (14:31) : listes identiques, 0 apparition ratée, <= 1,7 Ko/s ; 300+ ennemis non testé en jeu | à fusionner ; débordements vers S6 |
-| S4 Session / run | ✅ étape « prêt » + Players validées à 2 instances (13:46) | fusionné dans main |
+| S3 Ennemis | ✅ fusionné dans main (72e4603) ; validé à 2 instances (14:31) | animation côté client et 300+ ennemis en vrai : à faire |
+| S4 Session / run | ✅ prêt indépendant de l’hôte (LocalReady/CancelReady) codé, à tester en jeu | build « flow » déployé |
 | S5 Monde | ⏳ | prompt écrit (vague 2), attend la fusion de S3 |
 | S6 Progression | ⏳ | prompt écrit (vague 2) : XP/or individuels, pas d’arrêt du temps, mort |
 | S7 Sécurité / Debug | ✅ validé en jeu | procédure 2 instances, test2.ps1 |
 | S8 Salon (IMGUI) | ✅ fusionné, panneau PageUp (retour visuel à confirmer) | Lobby/ + membres INetControl dans Net/ |
-| S8b Interface native | ✅ validé par l’utilisateur (onglet natif, bouton Multijoueur ; mode « Local ») | à commiter et fusionner (s8b) |
+| S8b Interface native | ✅ fusionné dans main (79235d3) | onglet natif + bouton Multijoueur, mode « Local » |
 
 ## 6. Points à valider avec l'utilisateur
 - Le hello world a-t-il été testé en jeu (hooks qui se déclenchent) ? Pas encore confirmé.
