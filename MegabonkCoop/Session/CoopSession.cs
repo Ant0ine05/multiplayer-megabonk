@@ -15,9 +15,6 @@ namespace MultiplayerMegabonk.Session
     {
         private const float BarrierTimeout = 30f;
 
-        /// <summary>A remplacer par le transport de S1 a l'integration (necessite un point d'accroche dans Contracts).</summary>
-        internal static Func<bool, INetTransport> TransportFactory = host => new FakeTransport(host);
-
         private static readonly IReadOnlyList<int> Nobody = Array.Empty<int>();
 
         private readonly Queue<(int from, byte[] data)> inbox = new();
@@ -28,7 +25,9 @@ namespace MultiplayerMegabonk.Session
         private int goEpoch;
         private bool inRun;
         private bool leftMenu;
-        private bool leavePending;
+        private bool leavePending;  // depart demande (F4 ou hote parti), applique au menu
+        private bool linkLost;      // S1 repasse en Idle, applique au menu
+        private bool watchingControl;
         private int printDelay;     // images restantes avant de calculer l'empreinte
         private bool localReady;    // map locale generee pour l'epoch courante
         private bool holding;       // jeu en pause en attendant les autres
@@ -57,31 +56,72 @@ namespace MultiplayerMegabonk.Session
         {
             if (Net != null) { Log("deja en session (F4 pour quitter)"); return; }
             if (!MapController.IsMainMenu()) { Log("creer/rejoindre seulement depuis le menu principal"); return; }
-            Net = TransportFactory(host);
+
+            if (SessionModule.UseFakeTransport.Value) { Attach(new FakeTransport(host)); return; }
+
+            var control = Coop.Net;
+            if (control == null) { Log("reseau (S1) absent : mettre FauxTransport = true pour tester sans lui"); return; }
+            if (control.State != NetState.Idle) { Log($"reseau deja occupe ({control.State}), F4 pour quitter"); return; }
+
+            var mode = SessionModule.Mode.Value;
+            bool ok = host ? control.Host(mode) : control.Join(mode, SessionModule.Target.Value);
+            Log(ok ? $"{(host ? "hebergement" : "connexion")} {mode} demande" : $"impossible ({mode}) : voir les lignes [NET]");
+        }
+
+        /// <summary>Branche la session sur Coop.Net des qu'il est connecte (F1/F2 ici, ou les touches de S1).</summary>
+        private void SyncControl()
+        {
+            var control = Coop.Net;
+            if (control == null || Net is FakeTransport) return;
+            if (!watchingControl)
+            {
+                watchingControl = true;
+                control.OnStateChanged += _ => SyncControl(); // s'abonner avant le premier message recu
+            }
+
+            if (control.State == NetState.Connected)
+            {
+                linkLost = false;
+                // pas en pleine run solo : elle deviendrait une run coop (sauvegardes bloquees)
+                if (Net == null && MapController.IsMainMenu()) Attach(control.Transport);
+            }
+            else if (control.State == NetState.Idle && Net != null) linkLost = true;
+        }
+
+        private void Attach(INetTransport transport)
+        {
+            Net = transport;
             Net.OnMessage += Receive;
             Net.OnPlayerJoined += Joined;
             Net.OnPlayerLeft += Left;
             epoch = goEpoch = 0;
-            Log(host ? "session creee (hote) : choisis map et tier dans le menu pour lancer" : "session rejointe (client) : en attente de l'hote");
+            Log(Net.IsHost ? "session ouverte (hote) : choisis map et tier dans le menu pour lancer" : "session ouverte (client) : en attente de l'hote");
         }
 
         public void Leave()
         {
-            if (Net == null) return;
+            if (Net == null) { Coop.Net?.Leave(); return; } // annule un hebergement ou une connexion en cours
             if (!MapController.IsMainMenu())
             {
                 leavePending = true;
                 Log("depart differe jusqu'au retour au menu");
                 return;
             }
+            Detach();
+        }
+
+        private void Detach()
+        {
+            var transport = Net;
             EndRun();
             Release();
-            Net.OnMessage -= Receive;
-            Net.OnPlayerJoined -= Joined;
-            Net.OnPlayerLeft -= Left;
+            transport.OnMessage -= Receive;
+            transport.OnPlayerJoined -= Joined;
+            transport.OnPlayerLeft -= Left;
             Net = null;
-            leavePending = false;
+            leavePending = linkLost = false;
             inbox.Clear();
+            if (transport is not FakeTransport && Coop.Net != null && Coop.Net.State != NetState.Idle) Coop.Net.Leave();
             Log("session fermee, retour en solo");
         }
 
@@ -95,6 +135,7 @@ namespace MultiplayerMegabonk.Session
 
         public void Tick()
         {
+            SyncControl();
             if (Net == null) return;
             (Net as FakeTransport)?.Pump();
             while (Net != null && inbox.Count > 0)
@@ -116,7 +157,7 @@ namespace MultiplayerMegabonk.Session
                 EndRun();
             }
             if (backToMenu) { leftMenu = false; Release(); }
-            if (leavePending && menu) { Leave(); return; }
+            if ((leavePending || linkLost) && menu) { Detach(); return; }
 
             if (printDelay > 0 && --printDelay == 0) ReportMapReady();
             if (holding) Hold();
@@ -280,7 +321,8 @@ namespace MultiplayerMegabonk.Session
             expected.Remove(id);
             ready.Remove(id);
             if (IsHost) TryGo();
-            else if (id == 0) { Release(); EndRun(); Leave(); }
+            // applique au Tick : on est peut-etre au milieu de la fermeture cote transport
+            else if (id == 0) { Release(); EndRun(); leavePending = true; }
         }
 
         private void StartRunEvent()
