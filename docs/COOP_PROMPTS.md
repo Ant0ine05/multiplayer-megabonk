@@ -127,3 +127,54 @@ Contraintes IL2CPP : pas de AddComponent<T>() générique (AddComponent(Il2CppTy
 Noms des objets : utilise des chemins/noms stables et tolère leur absence (une mise à jour du jeu peut les changer).
 Fin : liste des fichiers modifiés, message de commit proposé, 3 à 5 lignes dans MULTIPLAYER_MOD.md. Pas de git add/commit/push, pas de déploiement.
 ```
+
+---
+
+## Vague 2 (suite) — à lancer APRÈS la fusion de S3 dans main
+
+```bash
+cd "D:/SteamLibrary/steamapps/common/Megabonk/ModDev"
+git worktree add ../ModDev_S5 -b s5
+git worktree add ../ModDev_S6 -b s6
+```
+Décisions de conception (2026-12-14) : **XP et or individuels** ; **pas d'arrêt du temps en coop** ; butin d'un coffre = à celui qui l'ouvre. Chaque session écrit « à déployer (Sx) » ; le coordinateur déploie (un seul dll à la fois).
+
+## S5 — Monde : coffres, sanctuaires, interactables  (dossier `ModDev_S5`, code dans `MegabonkCoop/World/`)
+```
+[Bloc commun]
+Objectif : S5 — Monde (§2 S5 de COOP_OBJECTIVES.md). Dossier : MegabonkCoop/World/ uniquement (WorldModule existe, vide).
+Acquis : même seed => mêmes 155 interactables des deux côtés (empreinte vérifiée par S4). S3 synchronise les ennemis (Enemies/, ne le modifie pas).
+Ce qui doit être synchronisé : les CHANGEMENTS D'ÉTAT, pas les objets.
+- Identifiant stable d'un interactable : indice dans l'ordre déterministe de génération (ou hash de position) identique des deux côtés ; vérifie-le avec les logs de S4 (MapSync) et note ta méthode.
+- Quand un joueur utilise un coffre / sanctuaire / autel / portail / « shady guy » : il envoie (fiable, Channels.World) « interactable id utilisé par joueur p » ; l'hôte arbitre (le premier arrivé gagne) et diffuse ; les autres machines retirent ou désactivent l'objet. Les objets à usages multiples (sanctuaire qui se recharge) : suis leur état.
+- Butin : décidé que CELUI QUI OUVRE reçoit le contenu, tiré LOCALEMENT chez lui (aucune synchro du contenu, donc pas de désynchronisation du hasard). Le coût payé est local. Les autres voient juste le coffre disparaître/s'ouvrir.
+- Pickups au sol (hors drops d'ennemis, qui sont traités par S6) : même principe, premier arrivé.
+- Fin d'étape / portail / boss d'étape : liste ce que le jeu fait, traite le passage d'étape SI S4 ne l'a pas fait ; sinon note-le dans le journal.
+Contraintes : Coop.Active faux => patchs no-op ; installe les patchs seulement quand le rôle est connu (comme S3 : pas de patch sur méthodes par image en solo) ; pas de génériques stripés ; try/catch ; faux transport pour tester sans le jeu ; touche/commande de debug pour lister les interactables et leur état.
+Ne modifie ni Contracts/ ni Plugin.cs ni les autres dossiers ; si un contrat manque (ex. exposer l'ordre des interactables), arrête-toi et propose-le.
+Critères : à 2 instances, un coffre ouvert par l'un disparaît chez l'autre ; deux joueurs sur le même coffre : un seul l'ouvre ; solo inchangé ; aucune erreur [Il2CppInterop].
+Fin : fichiers modifiés, message de commit, 3 à 5 lignes dans MULTIPLAYER_MOD.md, puis « à déployer (S5) ». Pas de git add/commit/push, pas de déploiement.
+```
+
+## S6 — Progression, temps réel, mort  (dossier `ModDev_S6`, code dans `MegabonkCoop/Progression/`)
+```
+[Bloc commun]
+Objectif : S6 — Progression joueur (§2 S6). Dossier : MegabonkCoop/Progression/ uniquement (ProgressionModule existe, vide).
+Décisions prises avec l'utilisateur : XP et or INDIVIDUELS ; AUCUN arrêt du temps en coop ; chaque joueur garde son inventaire.
+Acquis : S3 envoie aux clients les apparitions et morts d'ennemis (événements fiables, voir Enemies/) et prévient le client « tu es touché » ; S2 donne les fantômes ; S4 la session (Coop.Session.Players...).
+À faire, dans cet ordre de priorité :
+1) TEMPS RÉEL (le plus important). Quand Coop.Active : le jeu ne doit jamais mettre Time.timeScale à 0 ni geler la simulation à cause du level-up, du menu pause, des fenêtres de coffre/boutique/choix. Trouve les endroits (UiManager, Window, pause, level-up, chest window...) avec les signatures (InteropDump) et neutralise l'arrêt en coop uniquement. Pourquoi : un hôte qui fige son jeu fige la simulation de tous. Le joueur reste libre de bouger pendant le choix (si la saisie du menu gêne, documente). Ajoute une option de config ProtectionPendantChoix (défaut vrai) : courte invulnérabilité (durée plafonnée, configurable) tant qu'une fenêtre de choix est ouverte. Le menu pause ne fige pas non plus la run. Vérifie que les effets dépendants du temps (NameTags masqués si timeScale==0 chez S2) restent cohérents.
+2) DROPS INDIVIDUELS. Le client bloque Enemy.Kill (S3), donc il ne crée aucun drop : à chaque mort d'ennemi reçue, chaque machine (hôte compris) fait apparaître SES propres drops (orbes d'XP, or) en local à la position de l'ennemi, avec les valeurs du jeu pour ce type d'ennemi. Aucune synchro de l'XP : chacun ramasse les siens. Branche-toi sur l'événement de mort de S3 sans modifier Enemies/ (si un hook manque, propose-le).
+3) DÉGÂTS ET MORT DES JOUEURS. Un joueur touché applique ses propres dégâts (message « tu es touché » de S3) ; sa mort est annoncée aux autres (fantôme mort, animation) ; mort = spectateur qui suit un autre joueur vivant ; la run se termine quand tous sont morts, avec l'écran de fin du jeu chez chacun. Option réanimation : seulement si c'est simple, sinon note-la au backlog.
+4) VISIBLE PAR LES AUTRES (priorité basse) : armes et objets du joueur visibles sur le fantôme (cosmétique), barre de vie des ennemis côté client si facile.
+Sécurité : en coop, aucune sauvegarde/succès/score (MEGABONK_COOP_NOSAVE et SaveGuard de S7 restent actifs) ; vérifie qu'aucun de tes patchs n'y touche.
+Contraintes : Coop.Active faux => no-op ; patchs installés seulement selon le rôle ; pas de méthode stripée ; try/catch ; faux transport ; commande de debug (état du temps, XP, drops).
+Ne modifie ni Contracts/ ni Plugin.cs ni Session/Net/Players/Enemies/World. Si un contrat manque, arrête-toi.
+Critères : à 2 instances, ouvrir le level-up chez l'un ne fige ni l'autre ni l'hôte ; chacun gagne SON XP et SON or ; un joueur qui meurt devient spectateur ; solo inchangé (le temps s'arrête normalement en solo).
+Fin : fichiers modifiés, message de commit, 3 à 5 lignes dans MULTIPLAYER_MOD.md, puis « à déployer (S6) ». Pas de git add/commit/push, pas de déploiement.
+```
+
+## S3 (suite) — animation des ennemis côté client  (petit ajout, session `ModDev_S3`)
+```
+S3 validé à 2 instances. Petit ajout : les ennemis du client n'ont pas d'animation. Sans réseau : côté client, pilote l'Animator (ou l'équivalent) de chaque ennemi miroir à partir de sa vitesse interpolée (idle/marche, vitesse proportionnelle), en reprenant les paramètres que le jeu met normalement dans EnemyMovementRb/Enemy. try/catch (Animator.GetParameter est stripé). Pas de nouveau message réseau. Fichiers de Enemies/ seulement. Fin : « à déployer (S3) ».
+```

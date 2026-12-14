@@ -160,19 +160,19 @@ Git : ne fais JAMAIS git add / commit / push (c est moi qui le fais). À la fin,
 | S0 Socle et contrats | ✅ | commit `ec272ea`, build OK, `deploy.ps1` testé |
 | S1 Transport | ✅ UDP validé à 2 instances ; Steam non testé | hook Steam à la demande, INetControl OK |
 | S2 Joueur distant | ✅ validé en jeu (solo test + réseau réel) | nom en IMGUI |
-| S3 Ennemis | ⏳ | prompt vague 2 écrit (2026-12-14), session ModDev_S3 à lancer |
+| S3 Ennemis | ✅ validé à 2 instances (14:31) : listes identiques, 0 apparition ratée, <= 1,7 Ko/s ; 300+ ennemis non testé en jeu | à fusionner ; débordements vers S6 |
 | S4 Session / run | ✅ étape « prêt » + Players validées à 2 instances (13:46) | fusionné dans main |
-| S5 Monde | ⬜ | |
-| S6 Progression | ⬜ | |
+| S5 Monde | ⏳ | prompt écrit (vague 2), attend la fusion de S3 |
+| S6 Progression | ⏳ | prompt écrit (vague 2) : XP/or individuels, pas d’arrêt du temps, mort |
 | S7 Sécurité / Debug | ✅ validé en jeu | procédure 2 instances, test2.ps1 |
 | S8 Salon (IMGUI) | ✅ fusionné, panneau PageUp (retour visuel à confirmer) | Lobby/ + membres INetControl dans Net/ |
-| S8b Interface native | ⏳ | prompt vague 2 écrit : bouton « Multijoueur » dans le menu du jeu, repli IMGUI |
+| S8b Interface native | ⏳ étapes 1 (dump) et 2 (bouton « Multijoueur ») validées en jeu ; étape 3 (onglet natif) en cours | repli IMGUI conservé |
 
 ## 6. Points à valider avec l'utilisateur
 - Le hello world a-t-il été testé en jeu (hooks qui se déclenchent) ? Pas encore confirmé.
 - ~~git init~~ fait.
 - 2 joueurs d'abord, extensible à 4 ? (le contrat est déjà multi-joueurs)
-- Coop **partagée** (XP/or communs) ou **individuelle** ? Impacte S5 et S6.
+- ~~Coop partagée ou individuelle~~ : **XP et or individuels** (décidé le 2026-12-14). Pas d’arrêt du temps en coop.
 
 ## 7. Ajouts au socle (post-S0)
 - **Contrat `INetControl`** (`Contracts/INetControl.cs`, `Coop.Net`) : `Host(mode)`, `Join(mode, target)`, `Leave()`, `State`, `Transport`. Fourni par **S1**, utilisé par **S4** pour héberger/rejoindre.

@@ -310,3 +310,48 @@ Source : strings de `global-metadata.dat`. Les signatures exactes restent à con
 - Décision : l'UI IMGUI (PageUp) est jugée laide. Vague 2 : **S3** (ennemis, hôte autoritaire, worktree `ModDev_S3`, branche s3) et **S8b** (interface native : bouton « Multijoueur » dans le menu du jeu via MainMenu/MyButton clonés, IMGUI conservé en repli ; worktree `ModDev_S8b`, branche s8b). Prompts dans COOP_PROMPTS.md (« Vague 2 »).
 - Faisabilité S8b : MainMenu expose btnPlay/tabs/SetWindow, MyButton/MyButtonNormal clonables, UnityEngine.UI + TextMeshPro présents. Incertain : texte TMP et champ de saisie clonés en IL2CPP, placement dans le layout, manette.
 - Restent : S5 (monde), S6 (progression), test Steam avec un 2e compte, repo à passer en privé, clés configurables.
+
+### 2026-12-14 — S3 Ennemis (worktree `ModDev_S3`, branche `s3` ; build OK, **non déployé, pas testé en jeu**)
+- Fait : `Enemies/` — hôte autoritaire à 12 Hz sur Channels.Enemies (apparitions/morts en fiable, positions budgétées), client sans spawn ni IA avec interpolation, ciblage du joueur le plus proche, dégâts client → hôte, contact hôte → client. csproj : +`UnityEngine.PhysicsModule` (accord utilisateur). Banc sans le jeu (`Enemies/Bench`, `dotnet run -c Release`) : 28,5 Ko/s par client à 300 ennemis, 5 % de perte.
+- À vérifier en jeu : `[ENEMY] ... 0 en echec`, patchs non contournés par l'inlining IL2CPP (ciblage, dégâts), morts côté client. Solo : `[Test] ClientSimule = true` dans `multiplayer.megabonk.enemies.cfg`, touche Fin = compteurs.
+- Reste pour S6 : XP/or/drops et mort des joueurs, attaques spéciales et projectiles (désactivés chez le client, visent l'hôte), barres de vie ennemies chez le client (hp transmis, non écrit dans le jeu), stats/vol de vie crédités à l'hôte pour les dégâts client, dégâts de contact non mis à l'échelle de l'étape.
+
+### 2026-12-14 (suite 13) — S8b : étapes 1 et 2 validées en jeu
+- Étape 1 (dump hiérarchie du menu, F5 puis F10) : `BepInEx/ui_dump.txt` (650 Ko, 6331 lignes). Boutons sous `UI/Tabs/Menu/Content/Main/Buttons/B_*` (Image MyButtonNew + Button + MyButtonNormal + TMP police alagard) ; fenêtres sous `UI/Tabs/W_*` ; 2 `TMP_InputField` existants (réglages, console debug).
+- Étape 2 (bouton « Multijoueur », clone de « Magasin » placé sous « Jouer ») : déployé (dll 140 Ko), **validé en jeu par l'utilisateur** (« oui parfait »). Le clic ouvre pour l'instant le salon IMGUI.
+- Règle rappelée : S8b n'a pas à demander de déployer ; il écrit « à déployer (S8b) », le coordinateur déploie.
+- Prochaine étape : S8b étape 3, onglet natif cloné d'une fenêtre `W_*`.
+
+### 2026-12-14 (suite 14) — S3 livré, build d'essai « main + S3 »
+- S3 (ennemis, hôte autoritaire) rendu : compile, banc d'essai hors jeu (faux transport, 100 ms) : 300 ennemis 28,5 Ko/s, 500 ennemis 28,5 Ko/s, listes identiques ; 0 méthode strippée sur 70 appels. Non testé en jeu. Débordements vers S6 : XP/or/drops/mort des joueurs, attaques spéciales côté client, PV des ennemis non affichés côté client.
+- Le worktree s3 est plus ancien que main (sans « prêt » ni salon) : pour tester, build d'essai = `main` commité + `Enemies/` et csproj de S3, assemblé dans un dossier temporaire et déployé (nom de marqueur `S3int`, dll 154 Ko). Ne contient pas S8b.
+- À faire après validation : commit de s3, `git merge main` dans s3, fusion dans main.
+
+### 2026-12-14 — S8b : interface native dans le menu (`ModDev_S8b`, branche s8b)
+- Validé en jeu : bouton « Multijoueur » (clone de `B_Shop` sous « Jouer ») ; dump UI avec F5 puis F10 → `BepInEx/ui_dump.txt`.
+- **Non testé** : onglet `W_Multiplayer` (clone de `W_Credits` vidé, Retour d'origine, champ cloné de `SliderSetting`, sinon collage) ; repli IMGUI (PageUp) si échec.
+- Pièges : les boutons gardent le `onClick` posé dans l'éditeur (remplacer l'événement) ; désactiver `LocalizeStringEvent` avant le réveil du clone ; modifier sous un parent inactif.
+
+### 2026-12-14 — S3 : correctif des 237 NRE en solo (build OK, **à déployer (S3)**, pas retesté en jeu)
+- Cause : ni le préfixe, ni un ennemi de menu sans Rigidbody. `EnemyMovementRb.MyUpdate` est **vide** et partage son code natif avec **1453 méthodes** (LibCpp2IL) : le détour les attrapait toutes, et les appels sans `this` levaient un NRE dans le proxy interop (`Il2CppObjectBaseToPtrNotNull`), hors de portée d'un try/catch de préfixe. Patch supprimé.
+- **Piège pour tous** : avant de patcher une méthode IL2CPP, vérifier qu'elle n'est pas vide/fusionnée (compter les méthodes à la même `MethodPointer`).
+- S3 patche désormais selon le rôle (0 patch en solo, client ou hôte, retirés ensuite) ; chaque hook a son try/catch. Attendu en solo : aucune ligne `[ENEMY] role` ni erreur `[Il2CppInterop]`.
+
+### 2026-12-14 (suite 15) — S3 : patchs installés selon le rôle
+- Test solo du build S3int (14:22) : 237 `NullReferenceException` sur `EnemyMovementRb.MyUpdate` dès le menu, jeu normal (ennemis normaux, pas de ralentissement selon l'utilisateur). Cause non identifiée par la lecture seule ; patchs sur méthodes par image jugés à éviter en solo.
+- Correction S3 : les patchs ne sont installés que selon le rôle (Client : blocage spawn/IA/dégâts ; Hôte : ciblage, mort) et retirés ensuite (`Unpatch`). Solo : plus aucun patch sur les méthodes par image. Build d'essai redéployé (S3int, dll 155 Ko, 14:26).
+- À vérifier : plus d'erreur `[Il2CppInterop]` en solo ; rôle bien appliqué à 2 instances (`[ENEMY] role Host/Client : n patchs`).
+
+### 2026-12-14 (suite 16) — S3 validé à 2 instances (test 14:31)
+- Solo (14:28) : plus aucune erreur Il2CppInterop (hors l'avertissement connu `Report`). Rôles appliqués : `[ENEMY] role Host : 5 patchs, 0 en echec` / `role Client : 17 patchs, 0 en echec`.
+- 2 instances : MAP IDENTIQUE ; spawns aux mêmes positions des deux côtés (#1 (206,-45.9), #51, #101) ; **nombre d'ennemis identique hôte/client à chaque relevé** (ex. 11/11, 8/8), `apparitions ratees : 0`, débit 0,1 à 1,7 Ko/s par client (pic 12 ennemis) ; 117 dégâts de client appliqués par l'hôte ; 2 « coups reçus » côté client seulement (ciblage des ennemis vers le client à vérifier visuellement).
+- Pas testé en jeu réel : 300+ ennemis (seul le banc hors jeu : 28,5 Ko/s).
+- Reste S3 : à fusionner (commit s3, `git merge main`, fusion dans main). Ensuite S5 (monde) et S6 (progression : XP/or/drops, mort, PV ennemis côté client).
+
+### 2026-12-14 (suite 17) — décisions de conception après le test S3
+- Constat utilisateur : les ennemis se focalisent bien, les morts sont visibles des deux côtés ; seule l'**animation des ennemis du client** manque.
+- **Décision 1 — animation** : pas de synchro réseau. Côté client, piloter l'Animator localement à partir de la vitesse interpolée (marche/idle). Cosmétique, faible priorité, à confier à S3 (suite).
+- **Décision 2 — XP et or INDIVIDUELS** (aucun partage : ne force pas les deux joueurs à jouer). Conséquence technique : à chaque mort d'ennemi (événement fiable déjà fourni par S3), **chaque machine fait apparaître ses propres drops en local** (XP, or) ; rien à synchroniser. Le client bloque `Enemy.Kill` donc il doit créer lui-même les drops (S6).
+- **Décision 3 — pas d'arrêt du temps en coop** : level-up, menu pause, fenêtres de coffre/boutique ne mettent plus `Time.timeScale` à 0 quand `Coop.Active`. Raison majeure : un hôte qui fige son jeu fige la simulation et les envois, donc l'ennemi de tous. Option de config `ProtectionPendantChoix` (courte invulnérabilité pendant un choix, activée par défaut) ; le joueur reste libre de bouger.
+- Coffres/sanctuaires (S5) : l'état « ouvert/utilisé » est synchronisé, le **butin va à celui qui ouvre** (tirage local, pas de synchro du contenu).
+- Prompts S5 (monde) et S6 (progression) écrits dans COOP_PROMPTS.md (vague 2). Pré-requis : S3 fusionné dans main.
