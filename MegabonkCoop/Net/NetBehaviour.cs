@@ -39,7 +39,7 @@ namespace MultiplayerMegabonk.Net
                 if (Pressed(F8)) Ping();
                 if (Pressed(F9)) Coop.Net.Leave();
                 if (Pressed(F10)) Coop.Net.Host(NetMode.Steam);
-                if (Pressed(F11)) NetModule.Control.InviteFriends(); // pas d equivalent dans INetControl
+                if (Pressed(F11)) Coop.Net.InviteFriends();
             }
 
             NetModule.Control.Tick();

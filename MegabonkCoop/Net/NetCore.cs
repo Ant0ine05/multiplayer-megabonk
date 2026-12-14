@@ -15,7 +15,7 @@ namespace MultiplayerMegabonk.Net
         public const byte ProtocolVersion = 1;
         public const int MaxPayload = 60000;
         const int TimeoutMs = 15000, HeartbeatMs = 1000, ToAll = 255;
-        const byte Hello = 1, Welcome = 2, PeerJoined = 3, PeerLeft = 4, Data = 5, Bye = 6, Heartbeat = 7, Reject = 8;
+        const byte Hello = 1, Welcome = 2, PeerJoined = 3, PeerLeft = 4, Data = 5, Bye = 6, Heartbeat = 7, Reject = 8, Ping = 9, Pong = 10;
         const int DataHeader = 5; // type, from, to, channel, reliable
 
         readonly Action<string> _log;
@@ -25,6 +25,9 @@ namespace MultiplayerMegabonk.Net
         readonly Dictionary<ulong, int> _peerIds = new Dictionary<ulong, int>();
         // hote : un par client ; client : uniquement l'hote
         readonly Dictionary<ulong, long> _lastSeen = new Dictionary<ulong, long>();
+
+        // aller-retour mesure par pair, en ms
+        readonly Dictionary<ulong, int> _rtt = new Dictionary<ulong, int>();
 
         ILink _link;
         ulong _hostPeer;
@@ -37,6 +40,19 @@ namespace MultiplayerMegabonk.Net
         /// <summary>-1 tant qu'un client n'est pas accepte.</summary>
         public int LocalPlayerId { get; private set; } = -1;
         public IReadOnlyList<int> PlayerIds => _ids;
+        /// <summary>Derniere erreur lisible (affichee au joueur), null si aucune.</summary>
+        public string Error { get; private set; }
+        public void ClearError() => Error = null;
+
+        /// <summary>Ping en ms, -1 si inconnu. Un client ne mesure que l'hote.</summary>
+        public int PingMs(int playerId)
+        {
+            if (!IsConnected || playerId == LocalPlayerId) return -1;
+            if (!IsHost) return playerId == 0 && _rtt.TryGetValue(_hostPeer, out int toHost) ? toHost : -1;
+            foreach (var kv in _peerIds)
+                if (kv.Value == playerId) return _rtt.TryGetValue(kv.Key, out int ms) ? ms : -1;
+            return -1;
+        }
 
         public event Action<int, byte, ArraySegment<byte>> OnMessage;
         public event Action<int> OnPlayerJoined;
@@ -47,6 +63,7 @@ namespace MultiplayerMegabonk.Net
         public void StartHost(ILink link)
         {
             Stop();
+            Error = null;
             _link = link;
             IsHost = true;
             LocalPlayerId = 0;
@@ -58,6 +75,7 @@ namespace MultiplayerMegabonk.Net
         public void StartClient(ILink link, ulong hostPeer)
         {
             Stop();
+            Error = null;
             _link = link;
             IsHost = false;
             _hostPeer = hostPeer;
@@ -81,6 +99,7 @@ namespace MultiplayerMegabonk.Net
             _ids.Clear();
             _peerIds.Clear();
             _lastSeen.Clear();
+            _rtt.Clear();
             LocalPlayerId = -1;
             IsHost = false;
             link.Close();
@@ -104,14 +123,16 @@ namespace MultiplayerMegabonk.Net
             if (now - _lastBeat >= HeartbeatMs)
             {
                 _lastBeat = now;
-                if (IsHost) foreach (var p in _peerIds.Keys) link.Send(p, new[] { Heartbeat }, false);
-                else if (IsConnected) link.Send(_hostPeer, new[] { Heartbeat }, false);
+                if (IsHost) foreach (var p in _peerIds.Keys) Beat(link, p);
+                else if (IsConnected) Beat(link, _hostPeer);
             }
 
             foreach (var kv in new List<KeyValuePair<ulong, long>>(_lastSeen))
             {
                 if (now - kv.Value <= TimeoutMs) continue;
                 _log(IsConnected ? "pair expire (plus de reponse)" : "connexion impossible (delai depasse)");
+                if (!IsHost) Error = IsConnected ? "Connexion perdue avec l'hôte." : "Hôte injoignable : vérifie l'adresse, le port et que la partie est hébergée.";
+                else if (_peerIds.TryGetValue(kv.Key, out int lost)) Error = $"Joueur {lost + 1} ne répond plus : déconnecté.";
                 PeerGone(kv.Key);
                 if (_link != link) return;
             }
@@ -123,12 +144,15 @@ namespace MultiplayerMegabonk.Net
             if (_link == null) return;
             if (!IsHost)
             {
-                if (peer == _hostPeer) Stop();
+                if (peer != _hostPeer) return;
+                Error ??= "Connexion perdue avec l'hôte.";
+                Stop();
                 return;
             }
             _lastSeen.Remove(peer);
             if (!_peerIds.TryGetValue(peer, out int id)) return;
             _peerIds.Remove(peer);
+            _rtt.Remove(peer);
             _ids.Remove(id);
             _link.Drop(peer);
             foreach (var p in _peerIds.Keys) _link.Send(p, new[] { PeerLeft, (byte)id }, true);
@@ -153,6 +177,23 @@ namespace MultiplayerMegabonk.Net
             if (packet == null) return;
             if (!IsHost) _link.Send(_hostPeer, packet, reliable);
             else foreach (var p in _peerIds.Keys) _link.Send(p, packet, reliable);
+        }
+
+        // Battement de coeur + mesure du ping : [Ping][horloge de l'emetteur], renvoye tel quel en Pong.
+        void Beat(ILink link, ulong peer)
+        {
+            link.Send(peer, new[] { Heartbeat }, false);
+            var ping = new byte[5];
+            ping[0] = Ping;
+            BitConverter.TryWriteBytes(ping.AsSpan(1), (int)_clock.ElapsedMilliseconds);
+            link.Send(peer, ping, false);
+        }
+
+        void OnPing(ulong peer, byte[] buf, int len)
+        {
+            if (len < 5) return;
+            if (buf[0] == Ping) _link.Send(peer, new[] { Pong, buf[1], buf[2], buf[3], buf[4] }, false);
+            else _rtt[peer] = Math.Max(0, (int)_clock.ElapsedMilliseconds - BitConverter.ToInt32(buf, 1));
         }
 
         byte[] Pack(int to, byte channel, ReadOnlySpan<byte> data, bool reliable)
@@ -191,6 +232,7 @@ namespace MultiplayerMegabonk.Net
             _lastSeen[peer] = _clock.ElapsedMilliseconds;
 
             if (buf[0] == Bye) PeerGone(peer);
+            else if (buf[0] == Ping || buf[0] == Pong) OnPing(peer, buf, len);
             else if (buf[0] == Data && len >= DataHeader)
             {
                 buf[1] = (byte)from; // on ne fait pas confiance a l'expediteur declare
@@ -262,11 +304,17 @@ namespace MultiplayerMegabonk.Net
                 case Data when IsConnected && len >= DataHeader && _ids.Contains(buf[1]):
                     Deliver(buf[1], buf, len);
                     break;
+                case Ping:
+                case Pong:
+                    OnPing(_hostPeer, buf, len);
+                    break;
                 case Reject:
+                    Error = "Refusé par l'hôte : partie pleine ou version du mod différente.";
                     _log("refuse par l'hote (partie pleine ou version differente)");
                     Stop();
                     break;
                 case Bye:
+                    Error = "L'hôte a fermé la partie.";
                     _log("l'hote a ferme la partie");
                     Stop();
                     break;

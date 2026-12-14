@@ -31,6 +31,7 @@ namespace MultiplayerMegabonk
             Progression.ProgressionModule.Init(harmony);     // S6
             Safety.SafetyModule.Init(harmony);               // S7
             Debug.DebugModule.Init(harmony);                 // S7
+            Lobby.LobbyModule.Init(harmony);                 // S8
         }
 
         private static void PatchAllSafe(Harmony harmony)
