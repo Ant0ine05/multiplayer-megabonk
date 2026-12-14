@@ -21,6 +21,7 @@ namespace MultiplayerMegabonk.Players
             public double RetryViewAt;
             public UnityEngine.Vector3 Position;
             public bool Dead;
+            public string Label = "";
         }
 
         private readonly Dictionary<int, Remote> _remotes = new Dictionary<int, Remote>();
@@ -98,6 +99,7 @@ namespace MultiplayerMegabonk.Players
             double now = Now;
             remote.LastReceived = now;
             remote.Dead = state.Dead;
+            remote.Label = state.Dead ? $"{state.Name} (mort)" : state.Name;
             remote.Buffer.Add(state, now);
         }
 
@@ -132,6 +134,18 @@ namespace MultiplayerMegabonk.Players
             }
             view.SetVisible(true);
             view.Apply(modelPosition.ToUnity(), new Quaternion(r.X, r.Y, r.Z, r.W), animTime, state);
+        }
+
+        /// <summary>Appele depuis NameTags.OnGUI.</summary>
+        public void DrawNames()
+        {
+            if (_remotes.Count == 0) return;
+            var camera = Camera.main;
+            if (camera == null && PlayerCamera.Instance != null) camera = PlayerCamera.Instance.camera;
+            if (camera == null) return;
+            foreach (var remote in _remotes.Values)
+                if (remote.View != null && remote.View.TryGetNamePosition(out var position))
+                    NameTags.Draw(camera, position, remote.Label);
         }
 
         private void Clear()

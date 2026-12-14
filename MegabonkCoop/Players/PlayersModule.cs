@@ -31,6 +31,8 @@ namespace MultiplayerMegabonk.Players
                     latency.Value / 1000.0, jitter.Value / 1000.0, loss.Value / 100.0);
 
             Coop.Players = Ghosts;
+            try { NameTags.Install(); }
+            catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] noms desactives : {e.Message}"); }
             Plugin.Log.LogInfo($"[GHOST] module charge (faux fantome = {test.Value})");
         }
     }
