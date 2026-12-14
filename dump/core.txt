@@ -1,0 +1,818 @@
+=== Assets.Scripts.Actors.Player.MyPlayer : MonoBehaviour
+  P PlayerRenderer playerRenderer
+  P PlayerMovement playerMovement
+  P ParticleSystem levelupParticles
+  P AudioSource levelupSfx
+  P ECharacter character
+  P PlayerInput playerInput
+  P AuraAttacks playerConstantAttacks
+  P PlayerSfxs playerSfxs
+  P PlayerEffects playerEffects
+  P GameObject fogOfWar
+  P GameObject teleportEffect
+  P Camera minimapCamera
+  P MinimapCamera minimapCameraScript
+  P Boolean inited
+  P Single _baseMovementSpeed_k__BackingField
+  P PlayerInventory inventory
+  P Action`1 A_PlayerInventoryInitialized
+  P MyPlayer Instance
+  P Action A_PrePlayerSpawn
+  P Single height
+  P Transform feet
+  P Transform head
+  P Boolean hasStarted
+  P Vector3 spawnDir
+  P Single width
+  P Boolean started
+  P Single nextChangeTime
+  P Boolean isInvincible
+  P Single damageCooldownOverAtTime
+  P Single lastCalledTime
+  P Dictionary`2 enemyCooldowns
+  P Single enemyAttackCooldown
+  P Int32 enemyLayer
+  P Action A_Collided
+  P Action A_CollidedEnemy
+  P Single movingDirectionBias
+  P Single shootingDirectionBias
+  P Single biasMoveSpeed
+  P Vector3 averageMovingDirection
+  P Vector3 averageMovingDirectionShooting
+  P Single maxVectorSize
+  P Single maxVectorSizeShooting
+  P Transform arrow
+  P Transform shootingArrow
+  P Boolean isTeleporting
+  P Single defaultBaseDamage
+  P Single baseDamage
+  P Single baseMovementSpeed
+  M Void Awake()
+  M Void TryInit()
+  M Void Start()
+  M Void Spawn(Vector3 position, Vector3 direction, Boolean useHeightOffset)
+  M Void StartPlayer(ECharacter character, Vector3 direction)
+  M Void RefreshSize(CharacterData characterData, Vector3 direction, Single sizeMultiplier)
+  M Void FixedUpdate()
+  M Void Update()
+  M Void LateUpdate()
+  M Void OnDamage(PlayerHealth ph, DamageContainer dc, Boolean shieldDamage)
+  M Void DamageCooldownOver()
+  M Void OnLevelUp()
+  M Void StopLevelupParticles()
+  M Void OnCollisionStay(Collision other)
+  M Void OnGUI()
+  M Boolean CanTakeDamage()
+  M Void UpdateSpawnDirectionBias()
+  M Single GetSpawnDirectionBias()
+  M Vector3 GetAverageMovingDirection()
+  M Vector3 GetAverageMovingDirectionTarget()
+  M Boolean IsDead()
+  M Void OnPlayerDied()
+  M Void TeleportPlayerNextStage()
+  M Void TeleportPlayerImmediate(Vector3 position, Vector3 dir, Vector3 cameraDir, Single cameraPitch)
+  M Void TeleportEnd()
+  M Void PauseInventory(Boolean b)
+  M Vector3 GetFeetPosition()
+  M Void CalculateBaseDamage()
+  M Single GetBaseDamage()
+  M Void OnDestroy()
+
+=== Assets.Scripts.Managers.EnemyManager : MonoBehaviour
+  P EnemyData testEnemy
+  P Dictionary`2 enemies
+  P Dictionary`2 collidersToEnemies
+  P Dictionary`2 gameobjectsToEnemies
+  P Dictionary`2 waveEnemies
+  P UInt32 id
+  P EnemyManager Instance
+  P Boolean enabledWaves
+  P SummonerController summonerController
+  P List`1 stageBosses
+  P Action A_StageBossDied
+  P Boolean _stageBossIsDead_k__BackingField
+  P Int32 maxNumEnemiesPooled
+  P Int32 numEnemies
+  P Single nextDebuffTickTime
+  P Single zoomValue
+  P Single currentValue
+  P Boolean started
+  P Boolean stageBossIsDead
+  M Void Awake()
+  M Void Start()
+  M Void OnDestroy()
+  M Enemy SpawnEnemy(EnemyData enemyData, Int32 summonerId, Boolean forceSpawn, EEnemyFlag flag, Boolean useDirectionBias)
+  M Enemy SpawnEnemy(EnemyData enemyData, Vector3 pos, Int32 waveNumber, Boolean forceSpawn, EEnemyFlag flag, Boolean canBeElite, Single extraSizeMultiplier)
+  M Enemy SpawnBoss(EEnemy eEnemy, Int32 summonerId, EEnemyFlag enemyFlag, Vector3 pos, Single extraSizeMultiplier)
+  M Void RemoveEnemy(Enemy enemy)
+  M Void StageBossDied()
+  M Boolean CanSpawnEnemy()
+  M Boolean HasMaxEnemies()
+  M Int32 GetNumMaxEnemies()
+  M Int32 GetNumEnemies()
+  M Int32 GetEnemiesFromSummoner(Int32 wave)
+  M Boolean IsFinalSwarm()
+  M Void Update()
+  M Void FixedUpdate()
+  M Boolean GetEnemy(Collider collider, Enemy& enemy)
+  M Boolean GetEnemy(GameObject enemyObject, Enemy& enemy)
+  M Void TestSpawnEnemy()
+
+=== EnemySpawner : MonoBehaviour
+  P Int32 AmountOfEnemies
+
+=== GameManager : MonoBehaviour
+  P LayerMask whatIsGround
+  P LayerMask whatIsProjectileRaycast
+  P LayerMask whatIsEnemy
+  P LayerMask whatIsObjects
+  P LayerMask whatIsPlayer
+  P LayerMask whatIsGroundAndObjects
+  P LayerMask whatIsCameraCollision
+  P LayerMask whatIsBlockingRails
+  P LayerMask whatIsProjectileObstruction
+  P Single gameTimer
+  P GameManager Instance
+  P Action A_StageStarted
+  P Action A_RunStarted
+  P Action A_GameOver
+  P MyPlayer player
+  P PlayerCamera playerCamera
+  P UiManager uiManager
+  P Int32 bossCurses
+  P Boolean inited
+  P Boolean hasSetMapDifficulty
+  P Single nextGetStageTime
+  P Single getMaxStageTimeInterval
+  P Single lastFoundStageTime
+  P Boolean _isGameOver_k__BackingField
+  P Boolean _isCrypt_k__BackingField
+  P Boolean _isDungeonTimerStarted_k__BackingField
+  P Single _dungeonTimeToComplete_k__BackingField
+  P Boolean _isDungeonOvertime_k__BackingField
+  P Action A_DungeonStarted
+  P Action A_DungeonEnded
+  P Int32 _cryptIndex_k__BackingField
+  P Boolean isPlaying
+  P Boolean cutscene
+  P Boolean isGameOver
+  P Boolean isCrypt
+  P Boolean isDungeonTimerStarted
+  P Single dungeonTimeToComplete
+  P Boolean isDungeonOvertime
+  P Int32 cryptIndex
+  M Void Awake()
+  M Void TryInit()
+  M Void OnPlayerInit(PlayerInventory inventory)
+  M Void CreateInstances()
+  M Single GetStageTimeMax()
+  M Void Start()
+  M Void OnDestroy()
+  M Void Update()
+  M PlayerMovement GetPlayerMovement()
+  M MyPlayer GetPlayer()
+  M Single GetAliveTime()
+  M PlayerInventory GetPlayerInventory()
+  M Void OnDied()
+  M Void OnTeleportAway()
+  M IEnumerator DoDeathAnimation()
+  M Boolean IsFinalSwarm()
+  M Void StartDungeon(Single timeToComplete)
+  M Void StopDungeon()
+  M Void StartDungeonTimer()
+  M Void ResumeEnemyGroundCollision()
+  M Void StartDungeonOvertime()
+  M static Single GetViewDistance()
+  M static Single GetViewDistanceSqr()
+  M static Single GetEnemyTeleportDistance()
+  M static Single GetEnemyTeleportDistanceSqr()
+  M Boolean IsTimeFreeze()
+  M Boolean IsPlaying()
+  M Boolean IsFinalBossDead()
+  M Void StartPlaying()
+  M Boolean HasEnteredBossRoom()
+  M Void OnStageBossDied()
+
+=== MapGenerator : MonoBehaviour
+  P DrawMode drawMode
+  P TerrainData terrainData
+  P NoiseData noiseData
+  P TextureData textureData
+  P Int32 levelOfDetail
+  P Int32 seed
+  P Boolean autoUpdate
+  P ? falloffMap
+  P MapDisplay _display_k__BackingField
+  P Int32 mapChunkSize
+  P Int32 worldScale
+  P GameObject mesh
+  P MapGenerator Instance
+  P ? staticNoiseMap
+  P ? heightMap
+  P MapDisplay display
+  M Void Awake()
+  M Void OnValuesUpdated()
+  M Void GenerateMap(MapData mapData, StageData stageData, Int32 seed)
+  M Void GenerateMap(Int32 seed)
+  M ? GeneratePerlinNoiseMap()
+  M ? GeneratePerlinNoiseMap()
+  M Void DrawMapInEditor()
+  M Void OnValidate()
+
+=== Assets.Scripts.Managers.MapController : Object
+  P PlayerInventory inventory
+  P Int32 index
+  P MapData _currentMap_k__BackingField
+  P StageData _currentStage_k__BackingField
+  P Boolean isFinalBossStage
+  P String finalBossMapName
+  P Boolean reseting
+  P Action A_NewRunStarted
+  P RunConfig runConfig
+  P String mainMenuSceneName
+  P MapData currentMap
+  P StageData currentStage
+  M static Void RestartRun()
+  M static Void StartNewMap(RunConfig newRunConfig)
+  M static Void TryCleanupInventory()
+  M static Void LoadNextStage()
+  M static Void LoadFinalStage()
+  M static Boolean IsFirstStage()
+  M static Int32 GetStageIndex()
+  M static Boolean IsLastStage()
+  M static Boolean IsFinalBossStage()
+  M static Void TestFinalBoss()
+  M static Boolean IsTierFinalStage()
+  M static PlayerInventory GetPlayerInventory(CharacterData data)
+  M static Boolean HasPlayerInventory()
+  M static Void TestMap(MapData mapData, StageData stageData)
+  M static Void TestMap(RunConfig testConfig)
+  M static Boolean IsMainMenu()
+
+=== MapGenerationController : MonoBehaviour
+  P MapData testMapData
+  P StageData testStageData
+  P ProceduralTileGeneration proceduralTileGeneration
+  P RandomObjectPlacer randomObjectPlacer
+  P GenerateTileObjects RandomTileObjects
+  P MinimapMesh minimapMesh
+  P GameObject colliderBox
+  P GameObject spawnPortal
+  P GameObject bossPortal
+  P GameObject spawnPlatform
+  P GameObject bossPortalFinal
+  P GameObject graveyardBossPortal
+  P GameManager gameManager
+  P SpawnInteractables interactablesSpawner
+  P GrassChunkManager grassRenderer
+  P MapEdges mapEdges
+  P MeshRenderer proceduralMeshRenderer
+  P Water water
+  P GameObject proceduralMapWorldEdges
+  P MapGenerator proceduralMapMeshGenerator
+  P Action A_GenerationComplete
+  P Action A_PreGeneration
+  P Light sunLight
+  P Boolean isGenerating
+  P GameObject cryptParent
+  P GameObject cryptExitOutside
+  P RsgController rsgController
+  P Int32 testSeed
+  P Vector3 _tileSpawnPosition_k__BackingField
+  P Vector3 _tileSpawnDir_k__BackingField
+  P Int32 mapSeed
+  P Vector3 tileSpawnPosition
+  P Vector3 tileSpawnDir
+  M Void Awake()
+  M Void CryptGeneration(Int32 seed, Vector3& spawnPos, Vector3& spawnDir)
+  M IEnumerator GenerateMap()
+
+=== Assets.Scripts.Inventory__Items__Pickups.Weapons.EnemyTargeting : Object
+  P Int32 currentBufferCount
+  P ? enemyBuffer
+  P ? losBuf
+  P EnemyScanContainer currentBufferContainer
+  P ? buffers
+  P Object nullType
+  P ? raycastBuffer
+  M static Void Init()
+  M static Void Cleanup()
+  M static Void Reset()
+  M static ? GetEnemiesInRadiusSafe()
+  M static Enemy GetEnemy(Vector3 position, Single range, Int32 projectileIndex, Boolean useVision, GameObject exceptObject)
+  M static Enemy GetRandomEnemyInRadius(Vector3 position, Single range, Boolean useVision, GameObject exceptObject)
+  M static ? GetEnemiesInRadius()
+  M static ? GetTargetedEnemy()
+  M static ? GetSmartEnemy()
+  M static ? GetClosestEnemy()
+  M static ? GetRandomEnemy()
+  M static Boolean ShouldPickRandom(Int32 idx, Single ratio)
+
+=== Actors.Enemies.EnemyBehaviour : Object
+  M static Void DeathBehaviour(Enemy enemy)
+  M static Void FixedUpdate(Enemy enemy)
+
+=== Assets.Scripts.Inventory.Stats.EnemyStats : Object
+  P Single overrideMaxSpeedAtTime
+  P Single maxSpeedMultiplier
+  P Single maxSpeedMultiplierOverride
+  P Int32 maxStunsAndFreezes
+  P Single startStunImmunityAtTime
+  P Single decreaseCcImmunityOverTime
+  P Int32 lastFoundCcCap
+  P Single lastFoundCcCapTime
+  P Single startPenetrationAtTime
+  P Single penetrationPerMinute
+  M static Single GetHp(Enemy enemy)
+  M static Single GetSpeed(EnemyData enemyData)
+  M static Single GetMaxSpeed()
+  M static Single GetDamage(Enemy enemy)
+  M static Single GetEliteChance(EnemyData enemyData)
+  M static Single GetKnockbackResistance(Enemy enemy)
+  M static Int32 GetCapCC()
+  M static Single GetEvasionAndArmorPenetration()
+  M static Single GetParkourMultiplier()
+
+=== Assets.Scripts.Inventory__Items__Pickups.PlayerHealth : Object
+  P Int32 maxMaxHp
+  P Int32 hp
+  P Int32 maxHp
+  P Single overheal
+  P Single maxOverheal
+  P Single shield
+  P Single maxShield
+  P Action`3 A_TakeDamage
+  P Action`3 A_Heal
+  P Action`1 A_MaxValuesChanged
+  P Action`1 A_OverhealUpdate
+  P Action A_CooldownOver
+  P Action A_Died
+  P Action`1 A_Evaded
+  P Action`2 A_CheckStopDamage
+  P Single baseHp
+  P Single baseShield
+  P String lvlHpMovingStatName
+  P Single minFallDamageSpeed
+  P Single maxFallDamageSpeed
+  P Single fallDamageTakenAtTime
+  P String fallDamageSource
+  P String externalDamageSource
+  P Action A_StoppedDamage
+  P Action A_DamagePlayerCalled
+  P HashSet`1 selfDamageSources
+  P String thornsDamageSource
+  P Single shieldRechargeAtTime
+  P Single shieldRegenCooldownTime
+  P Single damageCooldownTime
+  P Action`2 A_LifestealProc
+  P Int32 lifestealHeal
+  P Action`1 A_LifestealHealing
+  P Single leftOverHeal
+  P String healthRegenDamageSource
+  P Single nextCheckDeadTime
+  P Single checkDeadInterval
+  P Single overhealRemovalFractionPerSecond
+  P Single shieldHealingPerTick
+  P Single shieldHealingValue
+  P Single healingValue
+  P Single healingTime
+  P Single healInterval
+  P Single healPerInterval
+  P Single healingPerMinute
+  P Int32 maxIntervalsPerMinute
+  P Single damageCooldown
+  M Void OnDestroy()
+  M Void OnPickup(Pickup pickup)
+  M Void OnStatUpdate(EStat stat)
+  M Void OnLevelUp(Int32 lvl)
+  M Void UpdateRegenValues(Single forceValue)
+  M Void OnPlayerLanded(Single speed)
+  M Void UpdateMaxValues()
+  M Void DamagePlayer(Enemy enemy, Vector3 direction, DcFlags flags)
+  M Void DamagePlayerExternal(Single damage, Single knockback, Vector3 direction, Boolean ignoreShield, String damageSource, DcFlags flags, EDamageEffect damageEffect, Enemy enemy)
+  M Void Damage(DamageContainer dc, Boolean ignoreShield)
+  M Void CheckDamageCooldown(DamageContainer dc)
+  M Void CheckShieldRecharge(DamageContainer dc)
+  M Void KillPlayer()
+  M Boolean CheckStopDamage(DamageContainer dc, Boolean ignoreShield)
+  M Void UseAegis(DamageContainer dc, Color color, String text)
+  M Boolean WillDamageKill(DamageContainer dc, Boolean ignoreShield)
+  M Boolean WillDamageKill(Single damage, Boolean ignoreShield)
+  M Void Evade(DamageContainer dc)
+  M Void Retaliate(DamageContainer dc)
+  M Single GetDamageCooldown()
+  M Void OnEnemyDamaged(Enemy enemy, DamageContainer dc)
+  M Void TryLifestealHit(Enemy enemy, DamageContainer dc)
+  M Void ApplyLifesteal()
+  M Int32 Heal(Single amount, Boolean allowOverheal)
+  M Void Tick()
+  M Void CheckDead()
+  M Void UpdateHealthRegen()
+  M Void PlayerDied()
+  M Boolean IsDead()
+  M Boolean CanTakeDamage()
+  M Int32 GetCombinedHp()
+  M Int32 GetCombinedMaxHp()
+  M Single GetHpRatio()
+  M Boolean DamageCooldown()
+  M Boolean CanHeal()
+  M Boolean CanLifesteal()
+
+=== Inventory__Items__Pickups.Xp_and_Levels.PlayerXp : Object
+  P Int32 xp
+  P Int32 level
+  P Single maxXpMultiplier
+  P Action`1 A_LevelUp
+  P Action`2 A_XpAdded
+  P Single leftOverXp
+  M Void AddXp(Int32 amount)
+  M Int32 GetXpInt()
+
+=== PlayerCamera : MonoBehaviour
+  P Vector3 offset3rdPerson
+  P Single currentBob
+  P Single desiredBob
+  P Shaker shaker
+  P ECameraState cameraState
+  P CameraOutlines cameraOutlines
+  P Camera camera
+  P Boolean inited
+  P PlayerCamera Instance
+  P Single defaultZ
+  P Transform portal
+  P Boolean isPortalCameraFocusingPlayer
+  P Single currentZ
+  P Single maxExtraZoomoutDistance
+  P Boolean useCenter
+  P Transform testingTarget
+  P Camera deathCamera
+  P RenderTexture deathRenderTexture
+  P Single deathOffset
+  P Action`1 A_CameraFadeObjectEnter
+  P Single cameraRadius
+  P Single testDist
+  M Void Awake()
+  M Void TryInit()
+  M Void OnDestroy()
+  M Void Start()
+  M Void AdjustCameraFar()
+  M ECameraState GetCameraState()
+  M Void Update()
+  M Void UpdateBob()
+  M Void SetCameraState(ECameraState state)
+  M Void CameraInput(Vector3 playerRotation)
+  M Void StartPortalCamera(Transform portal)
+  M Void StopPortalCamera()
+  M Void PortalCamera()
+  M Vector3 GetPortalOffsetPosition(Vector3 portalForward)
+  M Void PlayerCam(Vector3 playerRotation)
+  M Void MovePositionOnly()
+  M Void DeathCam()
+  M Vector3 GetPlayerHeadPosition()
+  M Vector3 GetCameraPosition()
+  M Void CheckFadeObjects(Ray ray, Single distance, Single radius)
+  M Void DeathCamera()
+  M Void HideDeathCamera()
+  M Void OnPlayerLanded(Single fallSpeed)
+  M Void BobOnce(Single strength)
+  M Vector3 GetBobOffset()
+  M Single Get3rdPersonOffset()
+  M Vector3 Get3rdPersonOffset(Single zValue)
+  M Void OnSettingUpdated(String name, Object oldValue, Object newValue)
+  M Void SetFov(Int32 fov)
+  M Void SetZoom(Single ratio)
+  M Void UpdateZoom()
+
+=== PlayerInput : MonoBehaviour
+  P DetectInteractables detectInteractables
+  P Single moveHorizontal
+  P Single moveVertical
+  P Boolean jumping
+  P Boolean interacting
+  P Boolean sliding
+  P Boolean aiming
+  P Boolean holdingJump
+  P Boolean holdingWallrun
+  P Vector3 cameraRotation
+  P Vector3 desiredCameraRotation
+  P Single cameraSmoothingMin
+  P Single cameraSmoothingMax
+  P Boolean hasWallrunActionBound
+  P String stringMouseX
+  P String stringMouseY
+  P Int32 jumpBufferTicks
+  P Int32 currentJumpBufferTick
+  M Void Awake()
+  M Void OnDestroy()
+  M Void Start()
+  M Void Update()
+  M static Boolean IsConsoleOpen()
+  M Vector3 GetWishDir()
+  M Void TestInput()
+  M Void MovementInput()
+  M Void AbilityInput()
+  M Void SetSpawnDirection(Vector3 direction, Single pitch)
+  M Boolean IsHoldingJump()
+  M Void RotationInput()
+  M Void AutoRotation()
+  M Void ManualRotation()
+  M Single GetCameraSmoothing()
+  M Void FixedUpdate()
+  M Void OnPlayerDied()
+  M InputState GetInputState()
+  M Boolean CanInput()
+  M Boolean IsMovementDisabled()
+  M Boolean IsAiming()
+  M Void OnInputMappingChanged()
+
+=== GameTimer : MonoBehaviour
+  P TextMeshProUGUI t_timerRun
+  P TextMeshProUGUI t_timerStage
+  P TextMeshProUGUI t_timerSpeedrun
+  P Single fontSizeDefault
+  P Boolean isRed
+  P ChallengeModifierSpeedrun speedrunModifier
+  P Int32 lastRunMinutes
+  P Int32 lastRunSeconds
+  P Int32 lastStageMinutes
+  P Int32 lastStageSeconds
+  M Void Start()
+  M Void FixedUpdate()
+  M Void UpdateTimers()
+  M Single GetForcedTime()
+  M Void UpdateTimer(Single time, TextMeshProUGUI textMesh, Boolean useClock, Int32& lastMinutes, Int32& lastSeconds, Boolean useSpeedrunModifier)
+
+=== Assets.Scripts.Saves___Serialization.Progression.Stats.RunStats : Object
+  P Dictionary`2 stats
+  P Dictionary`2 damageSources
+  P List`1 achievements
+  P Action`2 A_StatChange
+  M static Void Init()
+  M static Void Cleanup()
+  M static Void OnNewRun()
+  M static Void Reset()
+  M static Void AddValue(EMyStat stat, Int32 value)
+  M static Int32 GetStat(EMyStat stat)
+  M static Void AddValue(String stat, Int32 value)
+  M static Int32 GetStat(String stat)
+  M static Void AddAchievement(MyAchievement achievement)
+  M static Void OnEnemyDamaged(Enemy enemy, DamageContainer dc)
+
+=== PlayerMovement : MonoBehaviour
+  P Transform playerCam
+  P Transform orientation
+  P Transform feet
+  P Transform head
+  P LayerMask whatIsGround
+  P LayerMask whatIsGroundOnly
+  P Rigidbody rb
+  P Single currentMoveSpeed
+  P Single currentMaxSpeed
+  P Single counterMovement
+  P Single defaultCounterMovement
+  P Single threshold
+  P Int32 readyToCounterX
+  P Int32 readyToCounterY
+  P Single slowDownSpeed
+  P Single pushMultiplier
+  P Single pushResetSpeed
+  P Single resetPushCounter
+  P Single resetPushCounterValue
+  P Single maxSlopeAngle
+  P Single slideAngle
+  P Single minBreakFallAngle
+  P Single maxBreakFallAngle
+  P Int32 surfaceDelay
+  P Int32 groundCancel
+  P Int32 surfCancel
+  P Int32 climbCancel
+  P Vector3 ladderNormal
+  P Transform ladder
+  P Single ladderSpeed
+  P Boolean onLadderLastFrame
+  P Single ladderRefreshTime
+  P Vector3 ladderWishDir
+  P Vector3 ladderWallVec
+  P Boolean onRamp
+  P Boolean onLadder
+  P Boolean pushed
+  P Boolean grounded
+  P Boolean isUnderwater
+  P Boolean onGround
+  P Boolean surfing
+  P Boolean cancellingGrounded
+  P Boolean cancellingSurf
+  P Vector3 playerScale
+  P Vector3 crouchScale
+  P Single slideCounterMovement
+  P Single crouchRatio
+  P Single playerHeight
+  P Single slideThresholdSpeed
+  P Boolean readyToCrouch
+  P Boolean readyToSlide
+  P Boolean justLanded
+  P Boolean justUncrouched
+  P Boolean readyToJump
+  P Int32 aerialJumps
+  P Single x
+  P Single y
+  P Single mouseDeltaX
+  P Single mouseDeltaY
+  P Boolean jumping
+  P Boolean crouching
+  P CrouchState _crouchState_k__BackingField
+  P Vector3 normalVector
+  P CapsuleCollider playerCollider
+  P Single _playerRadius_k__BackingField
+  P Single fallSpeed
+  P Vector3 lastVelocity
+  P Int32 ladderRefreshCount
+  P Int32 ladderRefreshCountMax
+  P Int32 resetJumpCounter
+  P Int32 jumpCounterResetTime
+  P Int32 crouchCooldownCounter
+  P Int32 crouchCooldownCounterMax
+  P Int32 slideCooldownCounter
+  P Int32 slideCooldownCounterMax
+  P Int32 justLandedCounter
+  P Int32 justLandedCounterMax
+  P Int32 justUncrouchedCounter
+  P Int32 justUncrouchedCounterMax
+  P Vector3 headHeight
+  P Vector3 crouchHeadHeight
+  P Vector3 feetHeight
+  P Action`1 A_Jumped
+  P Action`1 A_Crouched
+  P Action`1 A_MovementState
+  P PlayerMovement Instance
+  P PlayerMovementValues movementValues
+  P ECharacter currentCharacter
+  P EMovementState lastMovementState
+  P InputState inputState
+  P Boolean frozen
+  P Boolean isDashing
+  P Single leftGroundAtTime
+  P Rail rail
+  P Single railSpeed
+  P Single progress
+  P Single railDirectionMultiplier
+  P Single canJumpOffRailTime
+  P Single canJumpOffRailAtTime
+  P Vector3 railOffsetPosition
+  P Vector3 railOffsetPositionStart
+  P Single railOffsetPositionTimer
+  P Single railLerpTime
+  P Action`1 A_ToggleGrind
+  P PlayerSfxs playerSfx
+  P Action A_StartedWallClimb
+  P Single minWallClimbSpeed
+  P Single wallClimbCooldown
+  P Single canWallClimbAtTime
+  P Single wallrunAttachAngle
+  P Vector3 _wallNormal_k__BackingField
+  P Vector3 _lastGroundedPosition_k__BackingField
+  P Boolean isNoclipping
+  P EFrictionSurface surface
+  P GameObject groundedObject
+  P Single unstuckForce
+  P Single stuckTimer
+  P Single stuckTimerMax
+  P Single lastFallSpeed
+  P Single lastTouchedWallTime
+  P Action`1 CameraBob
+  P Action`1 A_Landed
+  P Action`2 A_LandedSmoke
+  P Action`1 Shake
+  P Boolean wallClimbing
+  P Action`1 A_Grounded
+  P Action`1 A_SlideStart
+  P Action`1 A_Wallrun
+  P Single jumpAnimationCooldownSlide
+  P Int32 usedJumps
+  P Single jumpedTime
+  P Single landedAtTime
+  P Single landingJumpCooldownPegeMode
+  P Int32 climbCancelTicks
+  P Single avgVelocity
+  P Vector3 standingFeetOffset
+  P Vector3 crouchingFeetOffset
+  P Single lastTouchedTornadoTime
+  P Boolean _isTouchingTornado_k__BackingField
+  P CrouchState crouchState
+  P Single playerRadius
+  P Vector3 wallNormal
+  P Vector3 lastGroundedPosition
+  P Boolean isTouchingTornado
+  M Void UpdateTickRate(Int32 tickRate)
+  M Void Awake()
+  M Void OnDestroy()
+  M Void OnLavaEnter()
+  M Void OnLavaExit()
+  M Void OnWaterEnter(Water water)
+  M Void OnWaterExit(Water water)
+  M Boolean IsInitialized()
+  M Void Initialize()
+  M Void ResetState(ECharacter character, Vector3 dir)
+  M Void SetBetterInput(InputState input)
+  M Void Freeze(Boolean b)
+  M Void MovementTick()
+  M Single GetAirDeceleration()
+  M Void StartRail(Rail rail)
+  M Void StopRail()
+  M Void RailMovement()
+  M Vector3 GetRailPosition()
+  M Boolean CanStartGrind()
+  M Boolean IsGrinding()
+  M Vector3 GetGrindNormal()
+  M Vector3 GetGrindDirection()
+  M Single FindClosestPointOnSpline(SplineContainer spline, Vector3 position)
+  M Void WallClimbing()
+  M Boolean CanWallClimb(Vector3 normal, Collision other)
+  M Void StopWallClimbing()
+  M Boolean IsWallClimbing()
+  M Boolean CheckIfPlayerWantsToWallClimb(Vector3 normal)
+  M Single RelativeToLook(Vector3 normal)
+  M Vector3 InputVectorRelativeToLook()
+  M Single GetWallClimbSpeed()
+  M Void VerifyPosition()
+  M Void TeleportPlayerBackToBounds(Vector3 pos)
+  M Void TeleportPlayer(Vector3 pos)
+  M Void Update()
+  M Void NoclipMovement()
+  M Vector2 GetLocalVelocity()
+  M static Vector3 AirAccelerate(Vector3 velocity, Vector3 wishdir, Single wishspeed, Single accel, Single airCap, Single deltaTime, Single gainMultiplier)
+  M Vector3 GetWishDir()
+  M Vector2 VelRelativeToLook()
+  M Void OnCollisionEnter(Collision other)
+  M Void CheckLanding(Vector3 point, Vector3 normal)
+  M Void CheckStuck()
+  M Void CheckFallDamageBug()
+  M Boolean CanTakeFallDamage(Vector3 normal)
+  M Void OnCollisionStay(Collision other)
+  M Void StartGrounded()
+  M Void UpdateCooldowns()
+  M Void CheckInput()
+  M Void StartCrouch()
+  M Void StopCrouch()
+  M Boolean CanStopCrouching()
+  M Boolean IsCrouching()
+  M Boolean UseLimitedMovement()
+  M Void StartSlide()
+  M Void StopSlide()
+  M Boolean IsSliding()
+  M Boolean IsSlidingAnimation()
+  M Void UpdateCrouchState()
+  M Void WaterMovement()
+  M Boolean IsUnderwater()
+  M Void RampMovement(Vector2 mag)
+  M Boolean TryLadderMovement()
+  M Void RefreshLadder(Transform ladder)
+  M Void StopLadder()
+  M Void LadderMovementTick(Single x, Single y)
+  M Void JumpPad(JumpPad pad)
+  M Void RocketJump(Vector3 pushForce)
+  M Void PushPlayer(Vector3 pushForce)
+  M Void PushPlayerButKeepMovement()
+  M Void BouncePlayer(Vector3 pushForce)
+  M Boolean RecentlyJumped()
+  M Boolean IsTouchingGround()
+  M Boolean HasFooting()
+  M Boolean AreFeetTouchingFloor()
+  M Void SetKinematic(Boolean b)
+  M Boolean IsBreakingFall(Vector3 normal)
+  M Boolean CanJump(Boolean ignoreAerialJumps)
+  M Void ResetAerialJumps()
+  M Boolean CanBhopJump()
+  M Void Jump()
+  M Single GetJumpForce()
+  M Void CounterMovement(Single x, Single y, Vector2 mag)
+  M Boolean IsHoldingAgainstHorizontalVel(Vector2 vel)
+  M Boolean IsHoldingAgainstVerticalVel(Vector2 vel)
+  M Boolean IsFloor(Vector3 v)
+  M Boolean IsSlideable(Vector3 v)
+  M Boolean IsSurf(Vector3 v)
+  M Boolean IsWall(Vector3 v)
+  M Boolean IsRoof(Vector3 v)
+  M Void UpdateCollisionChecks()
+  M Void StopGrounded()
+  M Void StopSurf()
+  M Vector3 GetVelocity()
+  M Single GetAverageVelocity()
+  M Single GetSpeedHorizontal()
+  M Single GetSpeed()
+  M Single GetFallSpeed()
+  M Collider GetPlayerCollider()
+  M Transform GetPlayerCamTransform()
+  M Rigidbody GetRb()
+  M Void StopFallVelocity()
+  M Vector3 GetRbFeetPosition()
+  M Vector3 GetRbHeadPosition()
+  M Vector3 FeetPositionToRb(Vector3 feetPos, Boolean wasCrouching)
+  M Boolean CanFloat()
+  M Single GetFeetOffset()
+  M EMovementState GetMovementState()
+  M Single GetPlayerRadius()
+  M Vector3 GetNormal()
+  M Boolean IsHoldingMovement()
+  M Void TouchingTornado()
+
