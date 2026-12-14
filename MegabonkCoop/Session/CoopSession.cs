@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Assets.Scripts.Managers;
 using MultiplayerMegabonk.Contracts;
 using UnityEngine;
@@ -11,14 +12,14 @@ namespace MultiplayerMegabonk.Session
     /// Active reste vrai tant que la session existe (lobby + run + ecran de fin), pour que les protections
     /// de sauvegarde (S7) couvrent aussi le game over. Quitter pendant une run est differe au retour au menu.
     /// </summary>
-    internal sealed class CoopSession : ICoopSession
+    internal sealed partial class CoopSession : ICoopSession
     {
         private const float BarrierTimeout = 30f;
 
         private static readonly IReadOnlyList<int> Nobody = Array.Empty<int>();
 
         private readonly Queue<(int from, byte[] data)> inbox = new();
-        private readonly Dictionary<int, MapPrint> ready = new();
+        private readonly Dictionary<int, MapPrint> prints = new();
         private readonly HashSet<int> expected = new();
 
         private int epoch;
@@ -96,6 +97,7 @@ namespace MultiplayerMegabonk.Session
             Net.OnPlayerJoined += Joined;
             Net.OnPlayerLeft += Left;
             epoch = goEpoch = 0;
+            StartProfiles();
             Log(Net.IsHost ? "session ouverte (hote) : choisis map et tier dans le menu pour lancer" : "session ouverte (client) : en attente de l'hote");
         }
 
@@ -116,6 +118,9 @@ namespace MultiplayerMegabonk.Session
             var transport = Net;
             EndRun();
             Release();
+            ResetLobby();
+            participants.Clear();
+            profiles.Clear();
             transport.OnMessage -= Receive;
             transport.OnPlayerJoined -= Joined;
             transport.OnPlayerLeft -= Left;
@@ -126,11 +131,6 @@ namespace MultiplayerMegabonk.Session
             Log("session fermee, retour en solo");
         }
 
-        public void StartSimulatedRun()
-        {
-            if (Net is not FakeTransport fake || fake.IsHost) { Log("F3 : uniquement en client avec le faux transport"); return; }
-            fake.SimulateStartRun(RunSetups.Default(NewSeed()));
-        }
 
         // ---- boucle ----
 
@@ -161,6 +161,9 @@ namespace MultiplayerMegabonk.Session
             if (backToMenu) { leftMenu = false; Release(); }
             if ((leavePending || linkLost) && menu) { Detach(); return; }
 
+            TickProfiles();
+            TickLobby();
+            if (Net == null) return;
             if (printDelay > 0 && --printDelay == 0) ReportMapReady();
             if (holding) Hold();
         }
@@ -170,9 +173,17 @@ namespace MultiplayerMegabonk.Session
         /// <summary>Hote : annonce une nouvelle run.</summary>
         internal void AnnounceRun(RunSetup setup)
         {
-            setup.Seed = NewSeed();
+            setup.Seed = launchingRun && pendingSeed != 0 ? pendingSeed : NewSeed();
+            // depart apres attente : joueurs prets ; depart immediat : tout le monde ; redemarrage en jeu : inchange
+            if (!launchingRun && MapController.IsMainMenu())
+            {
+                participants.Clear();
+                foreach (var id in Net.PlayerIds) participants.Add(id);
+            }
+            launchingRun = false;
+            pendingSeed = 0;
             BeginLoad(epoch + 1, setup.Seed);
-            Send(Msg.StartRun, w => Protocol.WriteSetup(w, setup));
+            Send(Msg.StartRun, w => { Protocol.WriteSetup(w, setup); Protocol.WriteIds(w, participants.ToList()); });
             Log($"run lancee : seed={setup.Seed} map={setup.Map} stage={setup.Stage} tier={setup.Tier} defi='{setup.Challenge}'");
             StartRunEvent();
         }
@@ -201,9 +212,10 @@ namespace MultiplayerMegabonk.Session
             GenTrace.Reset();
             epoch = newEpoch;
             RunSeed = seed;
-            ready.Clear();
+            prints.Clear();
             expected.Clear();
-            foreach (var id in Net.PlayerIds) expected.Add(id);
+            foreach (var id in Net.PlayerIds)
+                if (!IsHost || participants.Contains(id)) expected.Add(id);
         }
 
         private void ReportMapReady()
@@ -214,7 +226,7 @@ namespace MultiplayerMegabonk.Session
             localReady = true;
             holding = goEpoch != epoch;
             deadline = Time.unscaledTime + BarrierTimeout;
-            if (IsHost) { ready[LocalPlayerId] = print; TryGo(); }
+            if (IsHost) { prints[LocalPlayerId] = print; TryGo(); }
             else Send(Msg.MapReady, w => Protocol.WritePrint(w, print));
         }
 
@@ -222,10 +234,10 @@ namespace MultiplayerMegabonk.Session
         {
             if (!IsHost || !localReady || goEpoch == epoch) return;
             foreach (var id in expected)
-                if (!ready.ContainsKey(id)) return;
+                if (!prints.ContainsKey(id)) return;
 
-            var mine = ready[LocalPlayerId];
-            foreach (var pair in ready)
+            var mine = prints[LocalPlayerId];
+            foreach (var pair in prints)
             {
                 if (pair.Key == LocalPlayerId) continue;
                 if (pair.Value.Simulated) Log($"joueur {pair.Key} : simule, pas de comparaison");
@@ -242,7 +254,7 @@ namespace MultiplayerMegabonk.Session
             if (Time.unscaledTime <= deadline) { Time.timeScale = 0f; return; }
 
             Plugin.Log.LogWarning("[SESSION] un joueur ne repond pas, depart sans lui");
-            if (IsHost) { expected.IntersectWith(ready.Keys); TryGo(); }
+            if (IsHost) { expected.IntersectWith(prints.Keys); TryGo(); }
             else Resume();
         }
 
@@ -274,10 +286,23 @@ namespace MultiplayerMegabonk.Session
         {
             using var r = Protocol.Read(data, out var type, out var messageEpoch);
 
+            if (type == Msg.Profile)
+            {
+                string name = r.ReadString();
+                ReceiveProfile(from, name, r.ReadInt32());
+                return;
+            }
+
+            if (type == Msg.Ready)
+            {
+                if (IsHost && messageEpoch == prepareEpoch) ReceiveReady(from, r.ReadBoolean());
+                return;
+            }
+
             if (type == Msg.MapReady)
             {
                 if (!IsHost || messageEpoch != epoch) return;
-                ready[from] = Protocol.ReadPrint(r);
+                prints[from] = Protocol.ReadPrint(r);
                 TryGo();
                 return;
             }
@@ -286,14 +311,32 @@ namespace MultiplayerMegabonk.Session
 
             switch (type)
             {
+                case Msg.Prepare:
+                    var choice = Protocol.ReadSetup(r);
+                    float left = r.ReadSingle();
+                    if (!(waiting && prepareEpoch == messageEpoch)) ReceivePrepare(messageEpoch, choice, left);
+                    break;
+                case Msg.ReadyState:
+                    var ids = Protocol.ReadIds(r);
+                    if (waiting && prepareEpoch == messageEpoch) ReceiveReadyState(ids, r.ReadSingle());
+                    break;
                 case Msg.StartRun:
                     var setup = Protocol.ReadSetup(r);
+                    bool included = Protocol.ReadIds(r).Contains(LocalPlayerId);
+                    var ui = localPlayerReady ? startUi : null;
+                    ResetLobby();
+                    if (!included)
+                    {
+                        Log("la run est partie sans toi : attends la suivante");
+                        EndRun();
+                        return;
+                    }
                     var config = RunSetups.ToConfig(setup);
                     if (config == null) return;
                     BeginLoad(messageEpoch, setup.Seed);
                     Log($"run recue : seed={setup.Seed} map={setup.Map} stage={setup.Stage} tier={setup.Tier}");
                     StartRunEvent();
-                    Apply(() => MapController.StartNewMap(config));
+                    Launch(config, ui);
                     break;
                 case Msg.NextStage:
                     if (!inRun) return;
@@ -320,16 +363,21 @@ namespace MultiplayerMegabonk.Session
             finally { Applying = false; }
         }
 
-        private void Joined(int id) => Log($"joueur {id} connecte");
+        private void Joined(int id)
+        {
+            Log($"joueur {id} connecte");
+            LobbyPlayerJoined(id);
+        }
 
         private void Left(int id)
         {
             Log($"joueur {id} deconnecte");
             expected.Remove(id);
-            ready.Remove(id);
+            prints.Remove(id);
+            LobbyPlayerLeft(id);
             if (IsHost) TryGo();
             // applique au Tick : on est peut-etre au milieu de la fermeture cote transport
-            else if (id == 0) { Release(); EndRun(); leavePending = true; }
+            else if (id == 0) { ResetLobby(); Release(); EndRun(); leavePending = true; }
         }
 
         private void StartRunEvent()

@@ -18,6 +18,7 @@ namespace MultiplayerMegabonk.Session
         public static void Apply(Harmony h)
         {
             Patch(h, typeof(MapController), nameof(MapController.StartNewMap), prefix: nameof(StartNewMap));
+            Patch(h, typeof(MapSelectionUi), nameof(MapSelectionUi.StartMap), prefix: nameof(StartMapButton));
             Patch(h, typeof(MapController), nameof(MapController.RestartRun), prefix: nameof(Restart));
             Patch(h, typeof(MapController), nameof(MapController.LoadNextStage), prefix: nameof(NextStage));
             Patch(h, typeof(MapController), nameof(MapController.LoadFinalStage), prefix: nameof(FinalStage));
@@ -77,9 +78,21 @@ namespace MultiplayerMegabonk.Session
 
         // ---- flux de run ----
 
-        private static bool StartNewMap(RunConfig __0)
+        // clic "lancer" du menu : retenu tant que les joueurs ne sont pas prets
+        private static bool StartMapButton(MapSelectionUi __instance)
+            => !Coop.Active || S.HasPendingLaunch || __instance.runConfig?.mapData == null
+               || !S.HoldStart(__instance.runConfig, __instance);
+
+        private static bool StartNewMap(ref RunConfig __0)
         {
             if (!Coop.Active) return true;
+            var launch = S.ConsumeLaunch();
+            if (launch != null)
+            {
+                if (Coop.IsClient) { __0 = launch; return true; } // map et tier de l'hote, personnage du client
+            }
+            else if (MapController.IsMainMenu() && S.HoldStart(__0, null)) return false;
+
             if (Blocked) { Plugin.Log.LogInfo("[SESSION] seul l'hote lance la run"); return false; }
             if (ShouldAnnounce) S.AnnounceRun(RunSetups.From(__0));
             return true;

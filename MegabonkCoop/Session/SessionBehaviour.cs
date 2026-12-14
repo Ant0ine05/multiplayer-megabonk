@@ -23,7 +23,7 @@ namespace MultiplayerMegabonk.Session
             {
                 if (Pressed(0, F1)) session.Host();
                 if (Pressed(1, F2)) session.Join();
-                if (Pressed(2, F3)) session.StartSimulatedRun();
+                if (Pressed(2, F3)) session.CancelOrSimulate();
                 if (Pressed(3, F4)) session.Leave();
                 session.Tick();
             }

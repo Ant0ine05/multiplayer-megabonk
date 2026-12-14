@@ -14,6 +14,7 @@ namespace MultiplayerMegabonk.Session
         private readonly List<(float at, Action action)> queue = new();
         private readonly List<int> players = new();
         private int hostEpoch;
+        private RunSetup hostSetup;
 
         public FakeTransport(bool host)
         {
@@ -41,9 +42,20 @@ namespace MultiplayerMegabonk.Session
             Later(() => PeerReceives(copy));
         }
 
-        /// <summary>Client seulement : l'hote fantome annonce une run.</summary>
-        public void SimulateStartRun(RunSetup setup)
-            => Deliver(Protocol.Write(Msg.StartRun, ++hostEpoch, w => Protocol.WriteSetup(w, setup)));
+        /// <summary>Client seulement : l'hote fantome lance une run (avec ou sans etape "pret").</summary>
+        public void SimulateStartRun(RunSetup setup, bool immediate)
+        {
+            hostSetup = setup;
+            hostEpoch++;
+            if (immediate) DeliverStart(true);
+            else Deliver(Protocol.Write(Msg.Prepare, hostEpoch, w => { Protocol.WriteSetup(w, hostSetup); w.Write(60f); }));
+        }
+
+        private void DeliverStart(bool includeClient)
+        {
+            var ids = includeClient ? new List<int> { 0, 1 } : new List<int> { 0 };
+            Deliver(Protocol.Write(Msg.StartRun, ++hostEpoch, w => { Protocol.WriteSetup(w, hostSetup); Protocol.WriteIds(w, ids); }));
+        }
 
         public void Pump()
         {
@@ -57,7 +69,10 @@ namespace MultiplayerMegabonk.Session
 
         private void PeerReceives(byte[] data)
         {
-            Protocol.Read(data, out var type, out var epoch);
+            using var r = Protocol.Read(data, out var type, out var epoch);
+            if (type == Msg.Profile) { Deliver(Protocol.Write(Msg.Profile, epoch, w => { w.Write($"Joueur {2 - LocalPlayerId}"); w.Write(-1); })); return; }
+            if (IsHost && type == Msg.Prepare) { Later(() => Deliver(Protocol.Write(Msg.Ready, epoch, w => w.Write(true))), 3f); return; }
+            if (!IsHost && type == Msg.Ready) { DeliverStart(r.ReadBoolean()); return; }
             if (IsHost && (type == Msg.StartRun || type == Msg.NextStage))
                 Deliver(Protocol.Write(Msg.MapReady, epoch, w => Protocol.WritePrint(w, new MapPrint { Simulated = true })));
             else if (!IsHost && type == Msg.MapReady)
@@ -67,7 +82,11 @@ namespace MultiplayerMegabonk.Session
         private void Deliver(byte[] data)
             => Later(() => OnMessage?.Invoke(1 - LocalPlayerId, Channels.Session, new ArraySegment<byte>(data)));
 
-        private void Later(Action action)
-            => queue.Add((Time.unscaledTime + SessionModule.FakeLatencyMs.Value / 1000f, action));
+        private void Later(Action action, float extra = 0f)
+        {
+            float at = Time.unscaledTime + SessionModule.FakeLatencyMs.Value / 1000f + extra;
+            int index = queue.FindIndex(entry => entry.at > at); // file triee par echeance
+            queue.Insert(index < 0 ? queue.Count : index, (at, action));
+        }
     }
 }
