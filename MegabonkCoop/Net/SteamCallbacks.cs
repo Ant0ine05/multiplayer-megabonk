@@ -34,7 +34,7 @@ namespace MultiplayerMegabonk.Net
         internal static void Install()
         {
             if (_installed) return;
-            var lib = NativeLibrary.Load("steam_api64", typeof(SteamCallbacks).Assembly, null);
+            var lib = NativeLibs.Steam; // charge par chemin complet, voir NativeLibs.Register
             var target = NativeLibrary.GetExport(lib, "SteamAPI_ManualDispatch_GetNextCallback");
             _hook = Hook;
             if (DobbyPrepare(target, Marshal.GetFunctionPointerForDelegate(_hook), out var original) != 0)

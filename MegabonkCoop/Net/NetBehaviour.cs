@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using MultiplayerMegabonk.Contracts;
 using UnityEngine;
 
 namespace MultiplayerMegabonk.Net
@@ -33,25 +34,25 @@ namespace MultiplayerMegabonk.Net
 
             if (Application.isFocused)
             {
-                if (Pressed(F6)) NetModule.HostUdp();
-                if (Pressed(F7)) NetModule.JoinUdp(NetModule.Address.Value, NetModule.Port.Value);
+                if (Pressed(F6)) Coop.Net.Host(NetMode.Udp);
+                if (Pressed(F7)) JoinConfigured();
                 if (Pressed(F8)) Ping();
-                if (Pressed(F9)) NetModule.Leave();
-                if (Pressed(F10)) NetModule.HostSteam();
-                if (Pressed(F11)) NetModule.InviteFriends();
+                if (Pressed(F9)) Coop.Net.Leave();
+                if (Pressed(F10)) Coop.Net.Host(NetMode.Steam);
+                if (Pressed(F11)) NetModule.Control.InviteFriends(); // pas d equivalent dans INetControl
             }
 
-            NetModule.Tick();
+            NetModule.Control.Tick();
 
             // sans cela, l'instance en arriere-plan se fige et ne repond plus
-            if (NetModule.Transport.IsConnected && !Application.runInBackground) Application.runInBackground = true;
+            if (Coop.Net.State == NetState.Connected && !Application.runInBackground) Application.runInBackground = true;
             if (_autoPingAt != 0 && _clock.ElapsedMilliseconds >= _autoPingAt) { _autoPingAt = 0; Ping(); }
         }
 
         void Begin()
         {
             _started = true;
-            var net = NetModule.Transport;
+            var net = NetModule.Control.Core;
             net.OnMessage += OnMessage;
             net.OnPlayerJoined += id =>
             {
@@ -62,9 +63,12 @@ namespace MultiplayerMegabonk.Net
 
             _auto = Environment.GetEnvironmentVariable("MEGABONK_NET");
             if (_auto != null) Application.runInBackground = true;
-            if (_auto == "host") NetModule.HostUdp();
-            else if (_auto == "join") NetModule.JoinUdp(NetModule.Address.Value, NetModule.Port.Value);
+            if (_auto == "host") Coop.Net.Host(NetMode.Udp);
+            else if (_auto == "join") JoinConfigured();
         }
+
+        static void JoinConfigured() =>
+            Coop.Net.Join(NetMode.Udp, $"{NetModule.Address.Value}:{NetModule.Port.Value}");
 
         bool Pressed(int key)
         {
@@ -77,7 +81,7 @@ namespace MultiplayerMegabonk.Net
         // Messages : "PING <t> <R|U>" puis "PONG <t> <R|U>", renvoye avec la meme fiabilite que l'aller.
         void Ping()
         {
-            var net = NetModule.Transport;
+            var net = NetModule.Control.Core;
             if (!net.IsConnected) { Plugin.Log.LogInfo("[NET] ping impossible : pas connecte"); return; }
             long t = _clock.ElapsedMilliseconds;
             net.Broadcast(DebugChannel, Encoding.ASCII.GetBytes($"PING {t} R"), true);
@@ -96,7 +100,7 @@ namespace MultiplayerMegabonk.Net
             if (parts[0] == "PING")
             {
                 Plugin.Log.LogInfo($"[NET] ping {kind} recu du joueur {from}");
-                NetModule.Transport.Send(from, DebugChannel, Encoding.ASCII.GetBytes($"PONG {sent} {parts[2]}"), reliable);
+                NetModule.Control.Core.Send(from, DebugChannel, Encoding.ASCII.GetBytes($"PONG {sent} {parts[2]}"), reliable);
             }
             else if (parts[0] == "PONG")
                 Plugin.Log.LogInfo($"[NET] pong {kind} du joueur {from} : {_clock.ElapsedMilliseconds - sent} ms");
