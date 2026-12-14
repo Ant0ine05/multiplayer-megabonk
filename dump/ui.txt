@@ -1,0 +1,146 @@
+=== MainMenu : MonoBehaviour
+  P Action A_MenuOpened
+  P MenuCamera menuCamera
+  P GameObject btnUnlocks
+  P GameObject btnQuests
+  P GameObject btnShop
+  P GameObject leaderboards
+  P GameObject quickQuests
+  P MyButton btnPlay
+  P Boolean isAnimating
+  P GameObject blockRaycastOverlay
+  P GameObject newButtonParticles
+  P MapSelectionUi mapSelectionUi
+  P GameObject tabMenu
+  P GameObject tabCharacters
+  P GameObject tabMaps
+  P GameObject tabShop
+  P GameObject tabUnlocks
+  P GameObject tabLogs
+  P GameObject settings
+  P GameObject credits
+  P GameObject quests
+  P GameObject leaderboardsFull
+  P GameObject currentTab
+  M Void Awake()
+  M Void OnDestroy()
+  M Void Start()
+  M Void RefreshButtons()
+  M IEnumerator AnimateNewButtons(List`1 objects)
+  M Void GoToMenu()
+  M Void GoToCharacterSelection()
+  M Void GoToMapSelection()
+  M Void GoToShop()
+  M Void GoToCredits()
+  M Void GoToUnlocks()
+  M Void GoToQuests()
+  M Void GoToLogs()
+  M Void GoToSettings()
+  M Void GoToLeaderboards()
+  M Void SetWindow(GameObject tabWindow)
+  M Void ExitGame()
+
+=== MyButton : MonoBehaviour
+  P Boolean isHovering
+  P Transform scaleOnHover
+  P Button button
+  P Single hoverScale
+  P EButtonState state
+  P GameObject disabledOverlay
+  P AudioClip customSfx
+  P Single selectedAtTime
+  M Void Awake()
+  M Void SetFocus(Boolean focus)
+  M Void SetInteractable(Boolean interactable)
+  M Void SetInteractableButKeepSelectionOn(Boolean interactable)
+  M Void RefreshState()
+  M Void SetDisabledOverlayButKeepInteractable(Boolean enabled)
+  M Void StartHover()
+  M Void StopHover()
+  M Void OnClick()
+  M Void PlaySfx()
+  M Void OnSelect(BaseEventData eventData)
+  M Void Update()
+  M Button GetButton()
+
+=== MyButtonNormal : MyButton
+  P MaskableGraphic background
+  P Color defaultColor
+  P Color hoverColor
+  P Boolean colorInited
+  M Void StartHover()
+  M Void StopHover()
+  M Void SetColor(Color c)
+  M Void OnClick()
+
+=== MyButtonTabs : MyButton
+  P MaskableGraphic background
+  P MaskableGraphic text
+  P GameObject associatedContent
+  P Color selectedColor
+  P Color defaultColor
+  P Boolean selected
+  M Void Start()
+  M Void Select()
+  M Void Deselect(MyButtonTabs newButton)
+  M Void StartHover()
+  M Void StopHover()
+  M Void OnClick()
+
+=== UiManager : MonoBehaviour
+  P DeathScreen deathScreen
+  P ScoreUi scoreUi
+  P EncounterWindows encounterWindows
+  P MapTitle mapTile
+  P PauseUi pause
+  P ShrineLogs shrineLogs
+  P ObjectiveArrow objectiveArrow
+  P AlertUi alertUi
+  P ServerFeed feed
+  P ObjectiveUi objective
+  P ColorFilterUI colorFilterUi
+  P GameObject hud
+  P CinematicBars cinematicBars
+  P Boolean inited
+  P UiManager Instance
+  P CanvasGroup hudGroup
+  M Void Awake()
+  M Void Start()
+  M Void TryInit()
+  M Void Update()
+  M Void RefreshHud()
+  M Void OnDestroy()
+  M Void OnSettingUpdated(String settingName, Object oldValue, Object newValue)
+  M Void OnPortalOpen()
+  M Void OnPortalClose()
+
+=== MapSelectionUi : Window
+  P SelectionGroupToggleSingle mapSelectionGroup
+  P SelectionGroupToggleSingle tierSelectionGroup
+  P ChallengesUi challengesUi
+  P Boolean firstSelection
+  P SelectionGroupToggleSingleButton selectedBtn
+  P SelectionGroupToggleSingleButton mapBtn
+  P MapStatsWindow mapStatsWindow
+  P MapSelectionWindow mapButtonsWindow
+  P RunConfig runConfig
+  P MyButton btnConfirm
+  P GameObject jukebox
+  P Action`1 A_RunConfigChanged
+  P Action`2 A_MapSelected
+  P MapData defaultMapData
+  P Boolean isSelectingMap
+  P Boolean newMapSelected
+  P Boolean isTestFight
+  P Action A_MapSelectionEnabled
+  M Void Awake()
+  M Void OnDestroy()
+  M Void Init()
+  M Void OnMapSelected(SelectionGroupToggleSingleButton btn)
+  M Void OnTierSelected(SelectionGroupToggleSingleButton btn)
+  M Void SetChallenge(ChallengeData challengeData)
+  M Void StartMap()
+  M Void StartBossFightTest()
+  M Void OnDisable()
+  M Void OnEnable()
+

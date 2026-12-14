@@ -299,3 +299,14 @@ Source : strings de `global-metadata.dat`. Les signatures exactes restent à con
 - `ICoopSession` : + `LobbyPlayer { PlayerId, Name, Character (-1 inconnu), Ready }`, `Players`, `WaitingForReady`, `ReadyTimeLeft`.
 - Tous les ajouts ont une **implémentation par défaut** (membres d'interface par défaut, net6) : S1 et S4 compilent sans changement ; chacun remplace les défauts quand il implémente.
 - Répartition : **S8** = `Lobby/` + implémentation des nouveaux membres de `INetControl` dans `Net/` (S1 inactif) ; **S4** = `Players`/`WaitingForReady`/`ReadyTimeLeft` dans `Session/` (échange d'un message « profil » à la connexion, état « prêt »). S8 ne touche pas à `Session/`.
+
+### 2026-12-14 — S4 : joueurs du salon (**non testé en jeu**)
+- `ICoopSession.Players` / `WaitingForReady` / `ReadyTimeLeft` (-1 sans attente) implémentés ; message « profil » (nom Steam sinon « Joueur N », personnage lu dans les préférences sinon -1), renvoyé si le personnage change.
+- `s4` est à jour avec `main` (avance rapide) mais ne compile qu'avec `Contracts/ICoopSession.cs` de `ModDev`, pas encore commité.
+
+### 2026-12-14 (suite 12) — jalon A validé, vague 2 lancée
+- Test à 2 instances (13:46) : étape « prêt » OK (hôte retient, client choisit son personnage, départ commun), MAP IDENTIQUE, personnages différents (SirOofie / Fox), fantômes visibles, aucune erreur, sauvegarde intacte (progression.json 12:10). `main` = S4 + S8 fusionnés, déployé (dll 124 Ko).
+- Observations : le hash `meshes` diffère quand les personnages diffèrent (probablement le modèle du joueur, hors verdict). Ping hôte mesuré à 819 ms pendant le chargement du client : artefact, à lisser dans le salon.
+- Décision : l'UI IMGUI (PageUp) est jugée laide. Vague 2 : **S3** (ennemis, hôte autoritaire, worktree `ModDev_S3`, branche s3) et **S8b** (interface native : bouton « Multijoueur » dans le menu du jeu via MainMenu/MyButton clonés, IMGUI conservé en repli ; worktree `ModDev_S8b`, branche s8b). Prompts dans COOP_PROMPTS.md (« Vague 2 »).
+- Faisabilité S8b : MainMenu expose btnPlay/tabs/SetWindow, MyButton/MyButtonNormal clonables, UnityEngine.UI + TextMeshPro présents. Incertain : texte TMP et champ de saisie clonés en IL2CPP, placement dans le layout, manette.
+- Restent : S5 (monde), S6 (progression), test Steam avec un 2e compte, repo à passer en privé, clés configurables.
