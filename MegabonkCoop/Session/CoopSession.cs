@@ -1,0 +1,316 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Assets.Scripts.Managers;
+using MultiplayerMegabonk.Contracts;
+using UnityEngine;
+
+namespace MultiplayerMegabonk.Session
+{
+    /// <summary>
+    /// Active reste vrai tant que la session existe (lobby + run + ecran de fin), pour que les protections
+    /// de sauvegarde (S7) couvrent aussi le game over. Quitter pendant une run est differe au retour au menu.
+    /// </summary>
+    internal sealed class CoopSession : ICoopSession
+    {
+        private const float BarrierTimeout = 30f;
+
+        /// <summary>A remplacer par le transport de S1 a l'integration (necessite un point d'accroche dans Contracts).</summary>
+        internal static Func<bool, INetTransport> TransportFactory = host => new FakeTransport(host);
+
+        private static readonly IReadOnlyList<int> Nobody = Array.Empty<int>();
+
+        private readonly Queue<(int from, byte[] data)> inbox = new();
+        private readonly Dictionary<int, MapPrint> ready = new();
+        private readonly HashSet<int> expected = new();
+
+        private int epoch;
+        private int goEpoch;
+        private bool inRun;
+        private bool leftMenu;
+        private bool leavePending;
+        private int printDelay;     // images restantes avant de calculer l'empreinte
+        private bool localReady;    // map locale generee pour l'epoch courante
+        private bool holding;       // jeu en pause en attendant les autres
+        private float deadline;
+
+        public bool Active => Net != null;
+        public bool IsHost => Net != null && Net.IsHost;
+        public int LocalPlayerId => Net?.LocalPlayerId ?? 0;
+        public IReadOnlyList<int> PlayerIds => Net?.PlayerIds ?? Nobody;
+        public int RunSeed { get; private set; }
+        public INetTransport Net { get; private set; }
+
+        public event Action OnRunStart;
+        public event Action OnRunEnd;
+
+        /// <summary>Vrai pendant qu'on execute un ordre de l'hote : les patchs client laissent passer.</summary>
+        internal bool Applying { get; private set; }
+        internal int Announcements => epoch;
+
+        // ---- commandes ----
+
+        public void Host() => Open(true);
+        public void Join() => Open(false);
+
+        private void Open(bool host)
+        {
+            if (Net != null) { Log("deja en session (F4 pour quitter)"); return; }
+            if (!MapController.IsMainMenu()) { Log("creer/rejoindre seulement depuis le menu principal"); return; }
+            Net = TransportFactory(host);
+            Net.OnMessage += Receive;
+            Net.OnPlayerJoined += Joined;
+            Net.OnPlayerLeft += Left;
+            epoch = goEpoch = 0;
+            Log(host ? "session creee (hote) : choisis map et tier dans le menu pour lancer" : "session rejointe (client) : en attente de l'hote");
+        }
+
+        public void Leave()
+        {
+            if (Net == null) return;
+            if (!MapController.IsMainMenu())
+            {
+                leavePending = true;
+                Log("depart differe jusqu'au retour au menu");
+                return;
+            }
+            EndRun();
+            Release();
+            Net.OnMessage -= Receive;
+            Net.OnPlayerJoined -= Joined;
+            Net.OnPlayerLeft -= Left;
+            Net = null;
+            leavePending = false;
+            inbox.Clear();
+            Log("session fermee, retour en solo");
+        }
+
+        public void StartSimulatedRun()
+        {
+            if (Net is not FakeTransport fake || fake.IsHost) { Log("F3 : uniquement en client avec le faux transport"); return; }
+            fake.SimulateStartRun(RunSetups.Default(NewSeed()));
+        }
+
+        // ---- boucle ----
+
+        public void Tick()
+        {
+            if (Net == null) return;
+            (Net as FakeTransport)?.Pump();
+            while (Net != null && inbox.Count > 0)
+            {
+                var (from, data) = inbox.Dequeue();
+                Handle(from, data);
+            }
+            if (Net == null) return;
+
+            bool menu = MapController.IsMainMenu();
+            if (!menu) leftMenu = true;
+            bool backToMenu = menu && leftMenu;
+
+            var game = GameManager.Instance;
+            bool over = !menu && game != null && game.isGameOver;
+            if (inRun && (backToMenu || over))
+            {
+                if (IsHost) Send(Msg.EndRun);
+                EndRun();
+            }
+            if (backToMenu) { leftMenu = false; Release(); }
+            if (leavePending && menu) { Leave(); return; }
+
+            if (printDelay > 0 && --printDelay == 0) ReportMapReady();
+            if (holding) Hold();
+        }
+
+        // ---- hote ----
+
+        /// <summary>Hote : annonce une nouvelle run.</summary>
+        internal void AnnounceRun(RunSetup setup)
+        {
+            setup.Seed = NewSeed();
+            BeginLoad(epoch + 1, setup.Seed);
+            Send(Msg.StartRun, w => Protocol.WriteSetup(w, setup));
+            Log($"run lancee : seed={setup.Seed} map={setup.Map} stage={setup.Stage} tier={setup.Tier} defi='{setup.Challenge}'");
+            StartRunEvent();
+        }
+
+        /// <summary>Hote : annonce le passage a l'etape suivante ou a l'etape finale.</summary>
+        internal void AnnounceStage(bool final)
+        {
+            BeginLoad(epoch + 1, RunSeed);
+            Send(Msg.NextStage, w => w.Write(final));
+            Log(final ? "etape finale" : "etape suivante");
+        }
+
+        // ---- barriere de chargement ----
+
+        /// <summary>La generation de la map locale est terminee.</summary>
+        internal void MapGenerated()
+        {
+            if (inRun) printDelay = 3; // laisse les Start()/Destroy() de Unity se terminer
+        }
+
+        private void BeginLoad(int newEpoch, int seed)
+        {
+            Release();
+            epoch = newEpoch;
+            RunSeed = seed;
+            ready.Clear();
+            expected.Clear();
+            foreach (var id in Net.PlayerIds) expected.Add(id);
+        }
+
+        private void ReportMapReady()
+        {
+            var print = MapSync.Fingerprint();
+            Log($"map prete (seed={RunSeed}) {print}");
+            localReady = true;
+            holding = goEpoch != epoch;
+            deadline = Time.unscaledTime + BarrierTimeout;
+            if (IsHost) { ready[LocalPlayerId] = print; TryGo(); }
+            else Send(Msg.MapReady, w => Protocol.WritePrint(w, print));
+        }
+
+        private void TryGo()
+        {
+            if (!IsHost || !localReady || goEpoch == epoch) return;
+            foreach (var id in expected)
+                if (!ready.ContainsKey(id)) return;
+
+            var mine = ready[LocalPlayerId];
+            foreach (var pair in ready)
+            {
+                if (pair.Key == LocalPlayerId) continue;
+                if (pair.Value.Simulated) Log($"joueur {pair.Key} : simule, pas de comparaison");
+                else if (mine.Matches(pair.Value)) Log($"joueur {pair.Key} : MAP IDENTIQUE");
+                else Plugin.Log.LogWarning($"[SESSION] joueur {pair.Key} : MAP DIFFERENTE hote[{mine}] joueur[{pair.Value}]");
+            }
+            goEpoch = epoch;
+            Send(Msg.Go);
+            Resume();
+        }
+
+        private void Hold()
+        {
+            if (Time.unscaledTime <= deadline) { Time.timeScale = 0f; return; }
+
+            Plugin.Log.LogWarning("[SESSION] un joueur ne repond pas, depart sans lui");
+            if (IsHost) { expected.IntersectWith(ready.Keys); TryGo(); }
+            else Resume();
+        }
+
+        private void Resume()
+        {
+            if (holding) Time.timeScale = 1f;
+            holding = false;
+        }
+
+        private void Release()
+        {
+            Resume();
+            localReady = false;
+            printDelay = 0;
+        }
+
+        // ---- reseau ----
+
+        private void Send(Msg type, Action<BinaryWriter> body = null)
+            => Net.Broadcast(Channels.Session, Protocol.Write(type, epoch, body), true);
+
+        private void Receive(int from, byte channel, ArraySegment<byte> data)
+        {
+            if (channel == Channels.Session) inbox.Enqueue((from, data.ToArray()));
+        }
+
+        private void Handle(int from, byte[] data)
+        {
+            using var r = Protocol.Read(data, out var type, out var messageEpoch);
+
+            if (type == Msg.MapReady)
+            {
+                if (!IsHost || messageEpoch != epoch) return;
+                ready[from] = Protocol.ReadPrint(r);
+                TryGo();
+                return;
+            }
+
+            if (IsHost || from != 0) return; // le reste ne vient que de l'hote
+
+            switch (type)
+            {
+                case Msg.StartRun:
+                    var setup = Protocol.ReadSetup(r);
+                    var config = RunSetups.ToConfig(setup);
+                    if (config == null) return;
+                    BeginLoad(messageEpoch, setup.Seed);
+                    Log($"run recue : seed={setup.Seed} map={setup.Map} stage={setup.Stage} tier={setup.Tier}");
+                    StartRunEvent();
+                    Apply(() => MapController.StartNewMap(config));
+                    break;
+                case Msg.NextStage:
+                    if (!inRun) return;
+                    bool final = r.ReadBoolean();
+                    BeginLoad(messageEpoch, RunSeed);
+                    Apply(() => { if (final) MapController.LoadFinalStage(); else MapController.LoadNextStage(); });
+                    break;
+                case Msg.Go:
+                    if (messageEpoch != epoch) return;
+                    goEpoch = epoch;
+                    Resume();
+                    break;
+                case Msg.EndRun:
+                    Release();
+                    EndRun();
+                    break;
+            }
+        }
+
+        private void Apply(Action order)
+        {
+            Applying = true;
+            try { order(); }
+            finally { Applying = false; }
+        }
+
+        private void Joined(int id) => Log($"joueur {id} connecte");
+
+        private void Left(int id)
+        {
+            Log($"joueur {id} deconnecte");
+            expected.Remove(id);
+            ready.Remove(id);
+            if (IsHost) TryGo();
+            else if (id == 0) { Release(); EndRun(); Leave(); }
+        }
+
+        private void StartRunEvent()
+        {
+            EndRun(); // redemarrage : la run precedente se termine d'abord
+            inRun = true;
+            leftMenu = false;
+            Raise(OnRunStart);
+        }
+
+        private void EndRun()
+        {
+            if (!inRun) return;
+            inRun = false;
+            Log("fin de run");
+            Raise(OnRunEnd);
+        }
+
+        private static void Raise(Action handlers)
+        {
+            try { handlers?.Invoke(); }
+            catch (Exception e) { Plugin.Log.LogError($"[SESSION] abonne en erreur : {e}"); }
+        }
+
+        private static int NewSeed()
+        {
+            int fixedSeed = SessionModule.FixedSeed.Value;
+            return fixedSeed != 0 ? fixedSeed : Environment.TickCount & int.MaxValue;
+        }
+
+        private static void Log(string text) => Plugin.Log.LogInfo($"[SESSION] {text}");
+    }
+}
