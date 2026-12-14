@@ -176,7 +176,8 @@ namespace MultiplayerMegabonk.Enemies
             return $"ennemis : client{(Client.Mirror.Synced ? "" : " (en attente de l'hote)")}, {Client.Mirror.Enemies.Count} chez l'hote, {Client.Puppets} affiches\n"
                 + $"recu : {_receivedRate / 1000f:0.0} Ko/s\n"
                 + $"maj recues : {Client.Mirror.SnapshotEntries}, apparitions ratees : {Client.Failures}\n"
-                + $"degats signales : {Client.DamageReported}, coups recus : {Client.HitsTaken}";
+                + $"degats signales : {Client.DamageReported}, coups recus : {Client.HitsTaken}\n"
+                + $"animation : {Client.Animating}/{Client.Animated} changent d'image";
         }
 
         private void Report(Exception e)
@@ -214,7 +215,7 @@ namespace MultiplayerMegabonk.Enemies
         {
             var sync = EnemiesModule.Sync;
             if (sync == null || !sync.Visible) return;
-            var area = new Rect(Screen.width - 450, 10, 440, 130);
+            var area = new Rect(Screen.width - 450, 10, 440, 150);
             GUI.Box(area, "");
             GUI.Label(new Rect(area.x + 8, area.y + 4, area.width - 16, area.height - 8), sync.Describe());
         }

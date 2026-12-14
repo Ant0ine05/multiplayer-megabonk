@@ -15,12 +15,13 @@ namespace MultiplayerMegabonk.Enemies
     internal sealed class ClientWorld
     {
         private const int SpawnsPerFrame = 15;
-        private const double RetryDelay = 1.0, SweepInterval = 0.5, DeathDuration = 4.0;
+        private const double RetryDelay = 1.0, SweepInterval = 0.5, DeathDuration = 4.0, FlashDuration = 0.1;
 
         private sealed class Puppet
         {
             public Enemy Enemy;
             public uint LocalId;
+            public int Tick;
         }
 
         public readonly ClientMirror Mirror = new ClientMirror();
@@ -30,6 +31,8 @@ namespace MultiplayerMegabonk.Enemies
         private readonly List<Rigidbody> _frozen = new List<Rigidbody>();
         private readonly List<Enemy> _strays = new List<Enemy>();
         private readonly Dictionary<uint, double> _dying = new Dictionary<uint, double>();     // id local -> fin de l'animation
+        private readonly Dictionary<uint, (Enemy enemy, double until)> _flashing = new Dictionary<uint, (Enemy, double)>();
+        private readonly List<uint> _flashed = new List<uint>();
         private double _nextSweep, _nextError;
 
         /// <summary>Vrai pendant nos propres appels au jeu : les patchs client laissent passer.</summary>
@@ -38,6 +41,8 @@ namespace MultiplayerMegabonk.Enemies
         public long DamageReported { get; private set; }
         public long HitsTaken { get; private set; }
         public long Failures { get; private set; }
+        public int Animating { get; private set; }
+        public int Animated { get; private set; }
 
         /// <summary>La scene a change : les objets sont deja detruits, on ne garde que la demande d'etat.</summary>
         public void NewWorld()
@@ -47,6 +52,8 @@ namespace MultiplayerMegabonk.Enemies
             _retryAt.Clear();
             _frozen.Clear();
             _dying.Clear();
+            _flashing.Clear();
+            Animating = Animated = 0;
             Mirror.NewWorld();
             Mirror.Removed.Clear();
         }
@@ -56,6 +63,8 @@ namespace MultiplayerMegabonk.Enemies
         {
             foreach (var body in _frozen)
                 if (body != null) body.isKinematic = false;
+            try { EndFlashes(double.MaxValue); }
+            catch (Exception e) { Report("materiau", e); }
             NewWorld();
         }
 
@@ -89,7 +98,9 @@ namespace MultiplayerMegabonk.Enemies
             {
                 _nextSweep = now + SweepInterval;
                 Sweep(manager);
+                CountAnimation();
             }
+            EndFlashes(Time.unscaledTimeAsDouble);
             ApplyHits();
         }
 
@@ -113,6 +124,51 @@ namespace MultiplayerMegabonk.Enemies
             Mirror.AddDamage(hostId, amount);
             DamageReported++;
             enemy.MakeWhite();
+            _flashing[enemy.id] = (enemy, Time.unscaledTimeAsDouble + FlashDuration);
+        }
+
+        // Flash blanc : dans le jeu, c'est Enemy.MyFixedUpdate qui remet le materiau, or il est bloque chez le client.
+        private void EndFlashes(double now)
+        {
+            if (_flashing.Count == 0) return;
+            _flashed.Clear();
+            foreach (var pair in _flashing)
+                if (now >= pair.Value.until) _flashed.Add(pair.Key);
+            foreach (var id in _flashed)
+            {
+                var enemy = _flashing[id].enemy;
+                _flashing.Remove(id);
+                // recycle entre-temps : InitEnemy a deja remis le bon materiau
+                if (enemy != null && enemy.id == id) enemy.ResetMaterial();
+            }
+        }
+
+        // Les ennemis s'animent seuls (AnimatedMesh.Update). Aucun etat ne les fige chez le client : on les relance.
+        private void KeepAnimating(Enemy enemy)
+        {
+            var mesh = enemy.animatedMesh;
+            if (mesh == null) return;
+            if (!mesh.enabled) mesh.enabled = true;
+            if (mesh.paused) mesh.paused = false;
+        }
+
+        /// <summary>Compteur de debug : combien d'ennemis affiches ont change d'image depuis le dernier releve.</summary>
+        private void CountAnimation()
+        {
+            int advancing = 0, total = 0;
+            foreach (var puppet in _puppets.Values)
+            {
+                if (!Valid(puppet)) continue;
+                var mesh = puppet.Enemy.animatedMesh;
+                if (mesh == null) continue;
+                total++;
+                int tick = mesh.Tick;
+                if (tick != puppet.Tick) advancing++;
+                puppet.Tick = tick;
+                KeepAnimating(puppet.Enemy);
+            }
+            Animating = advancing;
+            Animated = total;
         }
 
         private static bool Valid(Puppet puppet)
@@ -135,6 +191,7 @@ namespace MultiplayerMegabonk.Enemies
                 _puppets[state.Id] = new Puppet { Enemy = enemy, LocalId = enemy.id };
                 _hostIds[enemy.id] = state.Id;
                 enemy.DisableSpecialAttacks();
+                KeepAnimating(enemy);
                 enemy.transform.localScale = Vector3.one * state.Scale;
                 var body = enemy.rb;
                 if (body != null)
