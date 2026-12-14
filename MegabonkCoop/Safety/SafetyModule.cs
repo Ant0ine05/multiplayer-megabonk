@@ -13,6 +13,10 @@ namespace MultiplayerMegabonk.Safety
         {
             SafetyPatches.Apply(harmony);
 
+            // Tests a deux instances : les deux partagent les memes fichiers de save.
+            if (Environment.GetEnvironmentVariable("MEGABONK_COOP_NOSAVE") == "1")
+                SaveGuard.Latch("MEGABONK_COOP_NOSAVE=1");
+
             ClassInjector.RegisterTypeInIl2Cpp<SafetyTicker>();
             var go = new GameObject("MultiplayerMegabonk.Safety") { hideFlags = HideFlags.HideAndDontSave };
             UnityEngine.Object.DontDestroyOnLoad(go);

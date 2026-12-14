@@ -76,7 +76,7 @@ namespace MultiplayerMegabonk.Debug
             SaveGuard.Latch("commande de test /seed");
             DebugState.Manual = true;   // sinon la seed imposee serait ignoree hors coop
             DebugState.SeedOverride = seed;
-            return $"seed {seed} imposee aux prochaines generations de map";
+            return $"seed {seed} imposee a MapGenerator (sans effet sur la foret, voir journal)";
         }
 
         static string Teleport(string[] args)

@@ -73,11 +73,7 @@ namespace MultiplayerMegabonk.Debug
                     Log(DebugCommands.Run("/tp up 10"));
                     break;
                 case 4:
-                    
                     Log($"mapSeed du MapGenerationController = {MapGenerationController.mapSeed}");
-                    var shot = Path.Combine(BepInEx.Paths.BepInExRootPath, "selftest.png");
-                    ScreenCapture.CaptureScreenshot(shot);
-                    Log("capture : " + shot);
                     break;
                 case 5:
                     if (GameManager.Instance != null) { GameManager.Instance.OnDied(); Log("mort du joueur declenchee"); }

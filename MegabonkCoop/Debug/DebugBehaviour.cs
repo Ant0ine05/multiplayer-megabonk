@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace MultiplayerMegabonk.Debug
 {
-    /// <summary>F7 = mode debug (overlay + logs), F8 = console, F9 = simuler la coop (test de la protection).</summary>
+    /// <summary>F5 = mode debug (overlay + logs), Inser = console, Origine = simuler la coop (test de la protection).</summary>
     public class DebugBehaviour : MonoBehaviour
     {
         public DebugBehaviour(IntPtr ptr) : base(ptr) { }
@@ -38,7 +38,7 @@ namespace MultiplayerMegabonk.Debug
                 var e = Event.current;
                 if (e != null && e.type == EventType.KeyDown)
                 {
-                    if (e.keyCode == KeyCode.F7)
+                    if (e.keyCode == KeyCode.F5)
                     {
                         DebugState.Manual = !DebugState.Manual;
                         nextRefresh = 0;
@@ -47,8 +47,8 @@ namespace MultiplayerMegabonk.Debug
                     }
                     else if (DebugState.Enabled)
                     {
-                        if (e.keyCode == KeyCode.F8) { DebugConsoleInput.Toggle(); e.Use(); }
-                        else if (e.keyCode == KeyCode.F9) { SaveGuard.Latch("coop simulee (F9)"); nextRefresh = 0; e.Use(); }
+                        if (e.keyCode == KeyCode.Insert) { DebugConsoleInput.Toggle(); e.Use(); }
+                        else if (e.keyCode == KeyCode.Home) { SaveGuard.Latch("coop simulee (Origine)"); nextRefresh = 0; e.Use(); }
                         else if (DebugConsoleInput.Open) DebugConsoleInput.HandleKey(e);
                     }
                 }
@@ -64,7 +64,7 @@ namespace MultiplayerMegabonk.Debug
 
         static string Describe()
         {
-            var sb = new StringBuilder("Multiplayer Megabonk - debug (F7 F8 F9)\n");
+            var sb = new StringBuilder("Multiplayer Megabonk - debug (F5 Inser Origine)\n");
             sb.Append(Coop.Active ? (Coop.IsHost ? "coop : hote" : "coop : client") : "coop : inactive").Append('\n');
 
             sb.Append("saves : ").Append(SaveGuard.Blocking ? $"BLOQUEES ({SaveGuard.BlockedCalls} appels)" : "normales");

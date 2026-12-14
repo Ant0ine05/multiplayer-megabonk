@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace MultiplayerMegabonk.Debug
 {
-    /// <summary>Ligne de commande minimale (F8), dessinee en IMGUI.</summary>
+    /// <summary>Ligne de commande minimale (Inser), dessinee en IMGUI.</summary>
     internal static class DebugConsoleInput
     {
         public static bool Open { get; private set; }

@@ -16,14 +16,14 @@ namespace MultiplayerMegabonk.Debug
             var go = new GameObject("MultiplayerMegabonk.Debug") { hideFlags = HideFlags.HideAndDontSave };
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.AddComponent<DebugBehaviour>();
-            Plugin.Log.LogInfo("[DEBUG] module charge (F7 = mode debug)");
+            Plugin.Log.LogInfo("[DEBUG] module charge (F5 = mode debug)");
         }
     }
 
-    /// <summary>Les outils de debug (logs, overlay, console) n'agissent qu'en coop ou en mode debug (F7).</summary>
+    /// <summary>Les outils de debug (logs, overlay, console) n'agissent qu'en coop ou en mode debug (F5).</summary>
     public static class DebugState
     {
-        /// <summary>Active par F7, ou au lancement avec la variable d'environnement MEGABONK_COOP_DEBUG=1.</summary>
+        /// <summary>Active par F5, ou au lancement avec la variable d'environnement MEGABONK_COOP_DEBUG=1.</summary>
         public static bool Manual = Environment.GetEnvironmentVariable("MEGABONK_COOP_DEBUG") == "1";
 
         public static bool Enabled => Manual || Coop.Active;
