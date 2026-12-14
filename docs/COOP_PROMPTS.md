@@ -178,3 +178,39 @@ Fin : fichiers modifiés, message de commit, 3 à 5 lignes dans MULTIPLAYER_MOD.
 ```
 S3 validé à 2 instances. Petit ajout : les ennemis du client n'ont pas d'animation. Sans réseau : côté client, pilote l'Animator (ou l'équivalent) de chaque ennemi miroir à partir de sa vitesse interpolée (idle/marche, vitesse proportionnelle), en reprenant les paramètres que le jeu met normalement dans EnemyMovementRb/Enemy. try/catch (Animator.GetParameter est stripé). Pas de nouveau message réseau. Fichiers de Enemies/ seulement. Fin : « à déployer (S3) ».
 ```
+
+---
+
+# Vague 3 — Flux « salon » intégré au menu du jeu (2026-12-14)
+
+Demande utilisateur : valider le salon ouvre le menu Jouer du jeu. **Hôte** : personnage puis map/difficulté/défis (tout le menu Jouer). **Client** : sélection de personnage seulement. Le bouton « Confirmer » devient **« Prêt »** ; un clic marque le joueur prêt et le ramène au salon, qui affiche qui est prêt. La run démarre quand tout le monde est prêt. Un joueur peut annuler son « prêt » depuis le salon.
+
+Contrat ajouté (défauts, ne casse rien) : `ICoopSession.LocalReady` et `ICoopSession.CancelReady()`. Existaient déjà : `Players` (Ready), `WaitingForReady`, `ReadyTimeLeft`, `IsHost`.
+Avant de commencer : `git merge main` dans ton worktree (S4 : `ModDev_S4`, S8b : `ModDev_S8b`).
+
+## S4 (suite) — logique du « prêt » indépendante de l'hôte  (`ModDev_S4`, Session/)
+```
+[Bloc commun]
+Objectif : adapter l'étape « prêt » au nouveau flux. Dossier : Session/ uniquement. Implémente LocalReady et CancelReady sur CoopSession.
+Aujourd'hui un client ne peut être « prêt » qu'après le lancement de l'hôte (HoldStart/BeginWait). Nouveau comportement :
+1) Un client peut être prêt AVANT que l'hôte ait choisi la partie : son clic sur « Confirmer » (retenu, comme maintenant) enregistre son personnage et son état prêt, sans attendre de Prepare. Le prêt est mémorisé côté hôte (readySet) et reste valable jusqu'à CancelReady ou déconnexion.
+2) L'hôte a son propre état prêt : son clic sur « Confirmer » (map/tier/défi choisis) enregistre la config et le marque prêt, puis la run démarre automatiquement dès que TOUS les joueurs sont prêts (l'hôte compris). Le délai DelaiPretSecondes s'applique seulement après le prêt de l'hôte (départ avec les clients prêts, comme aujourd'hui). DemarrageImmediat garde son effet.
+3) CancelReady() : le joueur local n'est plus prêt (annulation propagée aux autres) ; si l'hôte annule, l'attente s'arrête. Players[].Ready reflète l'état de chacun ; LocalReady aussi.
+4) Le client applique au départ la map/tier/défi de l'hôte et garde son propre personnage (déjà le cas).
+5) Un joueur qui rejoint pendant que d'autres sont déjà prêts reçoit l'état courant.
+Contraintes : solo inchangé, pas de modification de Contracts/ (propose si besoin), try/catch, faux transport pour tester sans le jeu.
+Critères : client prêt avant l'hôte puis hôte prêt => départ commun ; annuler puis re-choisir un personnage => nouvel état ; client qui se déconnecte => retiré.
+Fin : fichiers modifiés, message de commit, journal, « à déployer (S4) ».
+```
+
+## S8b (suite) — flux du menu  (`ModDev_S8b`, Lobby/)
+```
+[Bloc commun]
+Objectif : intégrer le salon au flux du menu du jeu. Dossier : Lobby/ (Native/). Tu peux modifier le texte et la visibilité de composants du jeu par clonage/référence ; ne casse pas le solo (rien ne change tant que Coop.Active est faux).
+1) Dans l'onglet salon, quand la connexion est établie (hôte avec ≥ 1 joueur, ou client connecté), un bouton « Choisir ma partie » (hôte) / « Choisir mon personnage » (client) ouvre le menu du jeu : hôte = le parcours Jouer normal (MainMenu.GoToCharacterSelection puis map/difficulté/défis) ; client = MainMenu.GoToCharacterSelection seulement, SANS l'écran de map. Si le jeu enchaîne personnage -> map par un bouton, masque/saute l'étape map chez le client (dump ui_dump.txt, classes MainMenu, MapSelectionUi, SelectionGroupToggleSingle, MyButton).
+2) En coop, le bouton « Confirmer » (MapSelectionUi.btnConfirm) et son équivalent à l'écran de personnage s'appellent « Prêt » (change le texte, tolère la localisation). Le clic est déjà intercepté par S4 (HoldStart) : après le clic, retourne automatiquement à l'onglet salon (MainMenu.GoToMenu + ouverture de ton onglet).
+3) Le salon affiche pour chaque joueur : nom, personnage, ping et un état clair « Prêt » / « Choisit... » lu dans Coop.Session.Players (Ready). Bouton « Annuler mon prêt » (Coop.Session.CancelReady()) visible quand LocalReady est vrai. Hôte : afficher « en attente de N joueur(s) » et le décompte (WaitingForReady, ReadyTimeLeft).
+4) Hors coop (Coop.Active faux) : rien ne change, ni texte ni flux. Au retour de l'hôte/client au menu après une run, l'onglet reste cohérent.
+Contraintes : IL2CPP (pas de générique stripé), try/catch, repli IMGUI conservé, ne modifie pas Session/ ni Net/ ni Contracts/. Si tu as besoin d'un événement (« état du salon changé »), propose-le.
+Fin : fichiers modifiés, message de commit, journal, « à déployer (S8b) ».
+```
