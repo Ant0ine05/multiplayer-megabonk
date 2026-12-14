@@ -14,9 +14,10 @@ namespace MultiplayerMegabonk.Enemies
     {
         private const double HitInterval = 0.5;
         private const float PlayerRadius = 0.7f, ContactHeight = 2.5f;
-        private const float KeepAliveRange = 60f;    // un ennemi proche d'un fantome n'est ni teleporte ni retire
+        private const float KeepAliveRange = 90f;    // l'anneau de spawn du jeu monte a 80 m
 
         public readonly HostReplicator Replicator = new HostReplicator();
+        public readonly SpawnSpread Spawns = new SpawnSpread();
         public readonly HashSet<uint> Killed = new HashSet<uint>();
 
         /// <summary>Fantomes vivants, rafraichis a chaque image (lus par les patchs de ciblage).</summary>
@@ -36,6 +37,7 @@ namespace MultiplayerMegabonk.Enemies
         public void NewWorld()
         {
             Replicator.NewWorld();
+            Spawns.Reset();
             Killed.Clear();
             _samples.Clear();
             _lastHit.Clear();
@@ -44,6 +46,7 @@ namespace MultiplayerMegabonk.Enemies
         public void Clear()
         {
             Replicator.Clear();
+            Spawns.Reset();
             Killed.Clear();
             Remotes.Clear();
             _samples.Clear();
@@ -77,6 +80,12 @@ namespace MultiplayerMegabonk.Enemies
             }
             return found;
         }
+
+        /// <summary>Facteur de quantite ; 1 sans joueur distant.</summary>
+        public float SpawnFactor => SpawnRules.Factor(Spawns.PerPlayer, Remotes.Count);
+
+        public bool PlaceSpawn(out Vector3 position)
+            => Spawns.TryPlaceRemote(Coop.Session.LocalPlayerId, _local, _localAlive, Remotes, out position);
 
         public bool HasRemoteNear(Vector3 from)
         {

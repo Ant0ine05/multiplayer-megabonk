@@ -168,7 +168,8 @@ namespace MultiplayerMegabonk.Enemies
                 string text = $"ennemis : hote{(_fake != null ? " (client simule)" : "")}, {Host.Alive} vivants, {peers} client(s)\n"
                     + $"envoi : {_sentRate / 1000f:0.0} Ko/s au total, {_sentRate / 1000f / Math.Max(1, peers):0.0} par client\n"
                     + $"maj envoyees : {Host.Replicator.SnapshotEntries}\n"
-                    + $"degats clients appliques : {Host.DamageApplied}, coups envoyes : {Host.HitsSent}";
+                    + $"degats clients appliques : {Host.DamageApplied}, coups envoyes : {Host.HitsSent}\n"
+                    + Host.Spawns.Describe(Host.Remotes.Count);
                 if (_fakeMirror != null) text += $"\nclient simule : {_fakeMirror.Enemies.Count} ennemis";
                 return text;
             }
@@ -213,7 +214,7 @@ namespace MultiplayerMegabonk.Enemies
         {
             var sync = EnemiesModule.Sync;
             if (sync == null || !sync.Visible) return;
-            var area = new Rect(Screen.width - 450, 10, 440, 110);
+            var area = new Rect(Screen.width - 450, 10, 440, 130);
             GUI.Box(area, "");
             GUI.Label(new Rect(area.x + 8, area.y + 4, area.width - 16, area.height - 8), sync.Describe());
         }

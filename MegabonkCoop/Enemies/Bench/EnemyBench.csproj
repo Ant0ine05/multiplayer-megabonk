@@ -9,6 +9,6 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Bench.cs;../EnemyProtocol.cs;../HostReplicator.cs;../ClientMirror.cs;../DamageReader.cs;../FakeLink.cs;../../Contracts/INetTransport.cs;../../Contracts/Channels.cs" />
+    <Compile Include="Bench.cs;../EnemyProtocol.cs;../HostReplicator.cs;../ClientMirror.cs;../DamageReader.cs;../SpawnRules.cs;../FakeLink.cs;../../Contracts/INetTransport.cs;../../Contracts/Channels.cs" />
   </ItemGroup>
 </Project>
