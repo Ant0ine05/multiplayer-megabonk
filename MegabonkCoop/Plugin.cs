@@ -21,7 +21,7 @@ namespace MultiplayerMegabonk
             Log.LogInfo($"{Name} {Version} charge");
 
             var harmony = new Harmony(Guid);
-            harmony.PatchAll(typeof(Plugin).Assembly);   // applique tous les [HarmonyPatch] de tous les dossiers
+            PatchAllSafe(harmony);   // tous les [HarmonyPatch] de tous les dossiers ; un patch casse ne bloque plus les autres
 
             Net.NetModule.Init(harmony);                     // S1
             Players.PlayersModule.Init(harmony);             // S2
@@ -31,6 +31,18 @@ namespace MultiplayerMegabonk
             Progression.ProgressionModule.Init(harmony);     // S6
             Safety.SafetyModule.Init(harmony);               // S7
             Debug.DebugModule.Init(harmony);                 // S7
+        }
+
+        private static void PatchAllSafe(Harmony harmony)
+        {
+            int ok = 0, ko = 0;
+            foreach (var type in typeof(Plugin).Assembly.GetTypes())
+            {
+                if (type.GetCustomAttributes(typeof(HarmonyPatch), true).Length == 0) continue;
+                try { harmony.CreateClassProcessor(type).Patch(); ok++; }
+                catch (System.Exception e) { ko++; Log.LogError($"[PATCH] echec {type.FullName} : {e.InnerException?.Message ?? e.Message}"); }
+            }
+            Log.LogInfo($"[PATCH] {ok} classes patchees, {ko} en echec");
         }
     }
 }

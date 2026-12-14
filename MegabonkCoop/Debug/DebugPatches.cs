@@ -7,10 +7,10 @@ using Assets.Scripts.Managers;
 namespace MultiplayerMegabonk.Debug
 {
     // Seed de la map : base de la synchro entre joueurs
-    [HarmonyPatch(typeof(MapGenerationController), nameof(MapGenerationController.GenerateMap), new[] { typeof(int) })]
+    [HarmonyPatch(typeof(MapGenerator), nameof(MapGenerator.GenerateMap), new[] { typeof(int) })]
     internal static class Patch_GenerateMap_Seed
     {
-        static void Postfix(MapGenerationController __instance, int seed)
+        static void Postfix(MapGenerator __instance, int seed)
             => Plugin.Log.LogInfo($"[MAP] GenerateMap(seed={seed})");
     }
 

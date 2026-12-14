@@ -8,6 +8,7 @@ namespace MultiplayerMegabonk.Contracts
     {
         public static ICoopSession Session;       // renseigne par S4
         public static IPlayerRegistry Players;    // renseigne par S2
+        public static INetControl Net;            // renseigne par S1
 
         public static bool Active => Session != null && Session.Active;
         public static bool IsHost => Active && Session.IsHost;
