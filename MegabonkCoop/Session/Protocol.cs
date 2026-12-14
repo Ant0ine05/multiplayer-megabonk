@@ -3,7 +3,7 @@ using System.IO;
 
 namespace MultiplayerMegabonk.Session
 {
-    internal enum Msg : byte { StartRun = 1, NextStage = 2, MapReady = 3, Go = 4, EndRun = 5 }
+    internal enum Msg : byte { StartRun = 1, NextStage = 2, MapReady = 3, Go = 4, EndRun = 5, Prepare = 6, Ready = 7, ReadyState = 8, Profile = 9 }
 
     /// <summary>RunConfig sous forme transmissible : les assets sont designes par identifiant.</summary>
     internal struct RunSetup
@@ -58,6 +58,20 @@ namespace MultiplayerMegabonk.Session
             Seed = r.ReadInt32(), Map = r.ReadInt32(), Stage = r.ReadInt32(), Tier = r.ReadInt32(), Music = r.ReadInt32(),
             Challenge = r.ReadString()
         };
+
+        public static void WriteIds(BinaryWriter w, System.Collections.Generic.List<int> ids)
+        {
+            w.Write((byte)ids.Count);
+            foreach (var id in ids) w.Write((byte)id);
+        }
+
+        public static System.Collections.Generic.List<int> ReadIds(BinaryReader r)
+        {
+            int count = r.ReadByte();
+            var ids = new System.Collections.Generic.List<int>(count);
+            for (int i = 0; i < count; i++) ids.Add(r.ReadByte());
+            return ids;
+        }
 
         public static void WritePrint(BinaryWriter w, MapPrint p)
         {
