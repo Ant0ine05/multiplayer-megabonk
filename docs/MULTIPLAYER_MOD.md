@@ -364,3 +364,55 @@ Source : strings de `global-metadata.dat`. Les signatures exactes restent à con
 ### 2026-12-14 (suite 19) — S8b : onglet jugé bon, étiquette « UDP » renommée « Local »
 - Retour utilisateur sur l'onglet natif : « c'est bon pour moi ». Seul changement demandé : l'étiquette du mode `UDP` devient `Local` (affichage seulement, dans `Lobby/Native/NativeTab.cs` et `Lobby/LobbyView.cs` ; le mode reste `NetMode.Udp` dans le code et la config). À noter : « Local » désigne aussi une connexion par adresse IP (réseau local ou Internet avec redirection de port).
 - Build redéployé (S8bint, 14:48). S8b prêt à être commité et fusionné.
+
+### 2026-12-14 (suite 20) — main = S1 + S2 + S3 + S4 + S7 + S8 + S8b, déployé
+- Fusion de s8b (79235d3), conflit csproj résolu (PhysicsModule S3 + UI/UIModule/TextMeshPro S8b, doublon IMGUIModule retiré). `main` poussé, propre, build 0 erreur 0 avertissement. Déploiement `main` (14:52, dll 182 272 octets, identique en taille au build d'essai S8bint).
+- Reste : S5 (monde) et S6 (progression/temps réel/mort), prompts prêts dans COOP_PROMPTS.md (« Vague 2 (suite) ») ; animation ennemis client (petit ajout S3) ; test Steam avec un 2e compte ; repo à passer en privé.
+
+### 2026-12-14 (suite 21) — constat : les ennemis n'apparaissent qu'autour de l'hôte
+- Observation (question utilisateur) : le jeu choisit la position des spawns d'après `MyPlayer.Instance` ; l'hôte simulant tout, les ennemis naissent toujours autour de lui. S3 a corrigé le ciblage et le despawn mais pas la position de spawn. Cohérent avec le test : 117 dégâts de client appliqués contre 2 coups reçus par le client.
+- Conséquence : un client éloigné de l'hôte ne voit presque aucun ennemi. Correction demandée à S3 : placer chaque spawn dans l'anneau d'un joueur choisi (hôte ou fantôme), + option `EnnemisParJoueur` (défaut 1,5) pour la quantité. Décision de quantité à confirmer après test (1 = total constant, 2 = une vague par joueur).
+
+### 2026-12-14 — S3 : spawns répartis entre les joueurs (build OK, **à déployer (S3)**, pas testé en jeu)
+- Le jeu : invocateurs → `EnemyManager.SpawnEnemy(5)` → `SpawnPositions.GetEnemySpawnPosition` (autour de `MyPlayer`, anneau 20-40 m grandissant jusqu'à 40-80 m, raycast sol). Budget : `BaseSummoner.GetMultiplier` ; plafond d'étape : `StageSummoner.GetNumTargetEnemies`.
+- Fait (hôte avec joueur distant vivant seulement) : tour de rôle entre joueurs vivants, point calculé par `GetEnemySpawnPositionAroundPoint` autour du joueur distant ; `[Spawns] EnnemisParJoueur = 1.5` (chaque distant ajoute 0,5 fois le solo ; 1 = inchangé) ; protection anti-téléportation portée de 60 à 90 m.
+- À vérifier : compteur `spawns (x..) : J1= J2= replis=` (touche Fin). `replis` élevé = pas de sol valide près du client (étages, donjon). Non couverts : boss et spawns scriptés (restent près de l'hôte) ; plafonds globaux du jeu inchangés.
+
+### 2026-12-14 (suite 22) — demande : flux de salon intégré au menu du jeu
+- Demande utilisateur : valider le salon ouvre le menu Jouer ; hôte = menu complet (personnage, map, difficulté, défis) ; client = sélection de personnage seulement ; « Confirmer » devient « Prêt », un clic ramène au salon qui affiche qui est prêt ; annulation possible.
+- Contrat : `ICoopSession` + `LocalReady`, `CancelReady()` (défauts). Build OK (0 erreur). À commiter dans main.
+- Deux sessions : S4 (le prêt devient indépendant de l'hôte : un client peut être prêt avant, l'hôte a son propre prêt, départ quand tous sont prêts) et S8b (navigation, libellé « Prêt », état dans le salon). Prompts dans COOP_PROMPTS.md (« Vague 3 »).
+
+### 2026-12-14 — S8b : salon intégré au flux du menu (**non testé en jeu**)
+- Salon : « Choisir ma partie / mon personnage », « Annuler mon prêt », état « Prêt » / « Choisit... ». En coop, « Confirmer » → « Prêt » puis retour au salon ; hors coop rien ne change.
+- Client sans écran de map : après `GoToMapSelection`, le mod appelle `StartMap()` (intercepté par S4) 2 images plus tard. **S4 doit accepter cet appel avant tout lancement de l'hôte.**
+- Compile seulement avec `LocalReady`/`CancelReady` de `ModDev` : commiter `Contracts/` dans main puis `git merge main` dans s8b avant de déployer.
+
+### 2026-12-14 — S4 : « prêt » indépendant de l'hôte, LocalReady / CancelReady (build OK, **à déployer (S4)**, pas testé en jeu)
+- Client prêt à tout moment : le « Confirmer » de l'écran de personnage (`MainMenu.GoToMapSelection`) est retenu chez le client. Hôte prêt au « Confirmer » de la map ; départ quand tous sont prêts, ou après `DelaiPretSecondes` (compté depuis le prêt de l'hôte) avec les prêts.
+- L'hôte fait foi (message `ReadyState`, `Prepare` supprimé : les deux instances doivent avoir la même dll). Changement : un client qui annule n'entraîne plus un départ sans lui, l'hôte attend le délai.
+- Critères vérifiés hors jeu (deux `CoopSession` reliées en mémoire, classes du jeu remplacées). À tester en jeu : interception du « Confirmer » personnage, et départ du client sans écran de map (`StartNewMap` direct).
+- S8b : chez le client le bouton « Prêt » est le `B_Confirm` de l'écran de personnage ; chez l'hôte, seul celui de la map.
+- S4 (réponse à S8b) : un `StartMap()` du client vaut « prêt » avant tout lancement de l'hôte (vérifié hors jeu), et le client part toujours en lancement direct. Pas besoin de `SetReady()` : S4 empêche déjà l'ouverture de l'écran de map. **S8b doit** tester `LocalReady` au début de `ClientReady` et revenir au salon sans appeler `StartMap()`.
+
+### 2026-12-14 (suite 23) — flux salon : S4 + S8b rendus, build « flow » déployé
+- S4 : le « Confirmer » du personnage du client vaut « prêt », même avant le lancement de l'hôte ; l'écran de map ne s'ouvre plus chez le client ; `LocalReady`/`CancelReady` implémentés (Session/Lobby.cs). Hôte : seul le « Confirmer » de la map vaut prêt. Pas besoin de `SetReady()` dans le contrat.
+- S8b : salon intégré au menu (`Native/CoopFlow.cs`) : « Choisir ma partie » (hôte) / « Choisir mon personnage » (client), « Confirmer » → « Prêt », retour automatique au salon, état « Prêt » / « Choisit... » par joueur.
+- Coordination (faite par le coordinateur dans `ModDev_S8b/.../CoopFlow.cs`) : (1) `ClientReady` commence par `if (Coop.Session.LocalReady) { ...; ReturnToSalon(menu, ""); return; }` ; (2) le « Confirmer » du personnage n'est renommé « Prêt » que chez le client (`Coop.IsClient`), l'hôte le garde (il mène à la map).
+- Build d'essai déployé : `main` (avec contrat LocalReady/CancelReady, non commité) + `Session/` de S4 + `Lobby/` de S8b (marqueur `flow`, dll 186 880 octets, 15:35, 0 erreur 0 avertissement).
+- À tester : parcours complet 2 jeux (`.\test2.ps1 -Manuel`). Surveiller dans le log : `le menu n'a pas lance la run, lancement direct` (bouton non rejoué).
+
+### 2026-12-14 (suite 24) — S3 : spawns répartis entre les joueurs ; build « flow3 » déployé
+- Test du flux (16:11) : les ennemis apparaissent et se synchronisent (12/12, 0 apparition ratée) mais **autour de l'hôte seulement** (constat confirmé). Observation à part : à tier 1 / stage 1, `MAP DIFFERENTE` (tuiles identiques, interactables différents : 938A21FA contre 4F9F87B2, n=156 des deux côtés) alors qu'à tier 0 la map était identique. Un tirage dépendant du tier n'est pas imposé par la graine : **à confier à S4** (GenTrace) avant S5.
+- S3 : l'hôte répartit les spawns à tour de rôle entre lui et les joueurs distants vivants (point calculé par la fonction du jeu autour du joueur ciblé, sol, loin des autres) ; `EnnemisParJoueur` (défaut 1,5 : ×1,5 à deux joueurs, ×2,5 à quatre ; 1 = total constant) ; protection anti-téléportation 60 → 90 m. Limites : boss et spawns scriptés près de l'hôte, plafonds globaux non relevés, anneau sans préférence de direction, cartes à étages : repli sur l'hôte (compteur `replis`).
+- Build d'essai déployé : `main` + `Session/` S4 + `Lobby/` S8b + `Enemies/` S3 (marqueur `flow3`).
+
+### 2026-12-14 — S4 : écart d'interactables à tier 1 (build OK, **à déployer (S4)**, cause non confirmée)
+- Logs du test de 16:11 écrasés. La run tier 1 suivante (seed 1822742406) est identique, traces de génération comprises : phase fautive non identifiée.
+- Trou corrigé : les `Start()` des objets de la dernière étape tiraient après `Randomize()` (hasard différent par machine). La graine reste forcée jusqu'à l'empreinte (ligne GenTrace `demarrage-objets`).
+- `MapReady` transporte la liste des interactables : le verdict nomme les objets en trop/manquants ; écarts ≤ 1 m = « IDENTIQUE à 1 m près » avec la liste. Meshes déjà hors verdict.
+- À faire en jeu : tiers 0, 1, 2 sur deux maps ; en cas d'écart, garder les deux `LogOutput` avant de relancer.
+
+### 2026-12-14 (suite 25) — S4 : correction map tier 1 déployée (build « flow4 »)
+- S4 a rendu sa correction (MapSync, Lobby, Session/). Build d'essai déployé : `main` + `Session/` S4 corrigé + `Lobby/` S8b + `Enemies/` S3 (marqueur `flow4`, dll 193 024 octets, 16:23, 0 erreur 0 avertissement). Différence de `Contracts/` avec le worktree S4 attendue (le contrat `LocalReady/CancelReady` n'est que dans `ModDev`).
+- À vérifier : `MAP IDENTIQUE` à tier 0, 1 et 2, et sur au moins deux maps ; sinon coller les lignes `[SESSION] map prete` des deux fenêtres.

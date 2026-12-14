@@ -31,6 +31,10 @@ namespace MultiplayerMegabonk.Contracts
 
         /// <summary>Joueurs du salon (nom, personnage, pret). Vide tant que S4 ne l'implemente pas.</summary>
         IReadOnlyList<LobbyPlayer> Players => Array.Empty<LobbyPlayer>();
+        /// <summary>Le joueur local est marque pret (client : personnage valide ; hote : map et tier valides).</summary>
+        bool LocalReady => false;
+        /// <summary>Annule le "pret" du joueur local (ex. pour changer de personnage).</summary>
+        void CancelReady() { }
         /// <summary>Vrai quand l'hote a lance et attend que les autres soient prets.</summary>
         bool WaitingForReady => false;
         /// <summary>Secondes restantes avant le depart force, -1 si pas d'attente.</summary>
