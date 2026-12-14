@@ -98,7 +98,7 @@ namespace MultiplayerMegabonk.Session
             Net.OnPlayerLeft += Left;
             epoch = goEpoch = 0;
             StartProfiles();
-            Log(Net.IsHost ? "session ouverte (hote) : choisis map et tier dans le menu pour lancer" : "session ouverte (client) : en attente de l'hote");
+            Log(Net.IsHost ? "session ouverte (hote) : valide map et tier dans le menu quand tu es pret" : "session ouverte (client) : valide ton personnage quand tu es pret");
         }
 
         public void Leave()
@@ -185,6 +185,7 @@ namespace MultiplayerMegabonk.Session
             BeginLoad(epoch + 1, setup.Seed);
             Send(Msg.StartRun, w => { Protocol.WriteSetup(w, setup); Protocol.WriteIds(w, participants.ToList()); });
             Log($"run lancee : seed={setup.Seed} map={setup.Map} stage={setup.Stage} tier={setup.Tier} defi='{setup.Challenge}'");
+            ConsumeReady(); // apres StartRun : les clients voient le depart avant le nouvel etat
             StartRunEvent();
         }
 
@@ -203,6 +204,7 @@ namespace MultiplayerMegabonk.Session
         {
             Loading = false;
             if (inRun) printDelay = 3; // laisse les Start()/Destroy() de Unity se terminer
+            else MapSync.Randomize();
         }
 
         private void BeginLoad(int newEpoch, int seed)
@@ -220,8 +222,10 @@ namespace MultiplayerMegabonk.Session
 
         private void ReportMapReady()
         {
+            GenTrace.After("demarrage-objets");
             GenTrace.Summary();
             var print = MapSync.Fingerprint();
+            MapSync.Randomize();
             Log($"map prete (seed={RunSeed}) {print}");
             localReady = true;
             holding = goEpoch != epoch;
@@ -241,13 +245,40 @@ namespace MultiplayerMegabonk.Session
             {
                 if (pair.Key == LocalPlayerId) continue;
                 if (pair.Value.Simulated) Log($"joueur {pair.Key} : simule, pas de comparaison");
-                else if (mine.Matches(pair.Value)) Log($"joueur {pair.Key} : MAP IDENTIQUE");
-                else Plugin.Log.LogWarning($"[SESSION] joueur {pair.Key} : MAP DIFFERENTE hote[{mine}] joueur[{pair.Value}]");
+                else Verdict(pair.Key, mine, pair.Value);
             }
             goEpoch = epoch;
             Send(Msg.Go);
             Resume();
         }
+
+        private const float SameObject = 1f; // metres
+        private const int MaxListed = 15;
+
+        /// <summary>Le hash des meshes n'entre pas dans le verdict : il depend du personnage.</summary>
+        private static void Verdict(int player, MapPrint mine, MapPrint theirs)
+        {
+            var onlyMine = new List<string>();
+            var onlyTheirs = new List<string>();
+            var shifted = new List<string>();
+            MapPrint.Compare(mine.List, theirs.List, SameObject, onlyMine, onlyTheirs, shifted);
+
+            bool same = mine.Tiles == theirs.Tiles && mine.Interactables == theirs.Interactables
+                        && onlyMine.Count == 0 && onlyTheirs.Count == 0;
+            if (same && mine.Objects == theirs.Objects) { Log($"joueur {player} : MAP IDENTIQUE"); return; }
+            if (same)
+            {
+                Log($"joueur {player} : MAP IDENTIQUE a {SameObject:F0} m pres, objets decales : {Listed(shifted)}");
+                return;
+            }
+            Plugin.Log.LogWarning($"[SESSION] joueur {player} : MAP DIFFERENTE hote[{mine}] joueur[{theirs}]");
+            Plugin.Log.LogWarning($"[SESSION]   chez l'hote seulement : {Listed(onlyMine)}");
+            Plugin.Log.LogWarning($"[SESSION]   chez le joueur seulement : {Listed(onlyTheirs)}");
+        }
+
+        private static string Listed(List<string> items)
+            => items.Count == 0 ? "aucun"
+             : string.Join(", ", items.Take(MaxListed)) + (items.Count > MaxListed ? $" (+{items.Count - MaxListed})" : "");
 
         private void Hold()
         {
@@ -268,6 +299,7 @@ namespace MultiplayerMegabonk.Session
         {
             Resume();
             localReady = false;
+            if (printDelay > 0) MapSync.Randomize(); // chargement interrompu avant l'empreinte
             printDelay = 0;
             Loading = false;
         }
@@ -295,7 +327,8 @@ namespace MultiplayerMegabonk.Session
 
             if (type == Msg.Ready)
             {
-                if (IsHost && messageEpoch == prepareEpoch) ReceiveReady(from, r.ReadBoolean());
+                // sans epoch : un client peut etre pret avant toute run
+                if (IsHost) ReceiveReady(from, r.ReadBoolean());
                 return;
             }
 
@@ -311,20 +344,19 @@ namespace MultiplayerMegabonk.Session
 
             switch (type)
             {
-                case Msg.Prepare:
-                    var choice = Protocol.ReadSetup(r);
-                    float left = r.ReadSingle();
-                    if (!(waiting && prepareEpoch == messageEpoch)) ReceivePrepare(messageEpoch, choice, left);
-                    break;
                 case Msg.ReadyState:
+                    bool hostReady = r.ReadBoolean();
                     var ids = Protocol.ReadIds(r);
-                    if (waiting && prepareEpoch == messageEpoch) ReceiveReadyState(ids, r.ReadSingle());
+                    float left = r.ReadSingle();
+                    ReceiveReadyState(hostReady, ids, left, hostReady ? Protocol.ReadSetup(r) : default);
                     break;
                 case Msg.StartRun:
                     var setup = Protocol.ReadSetup(r);
                     bool included = Protocol.ReadIds(r).Contains(LocalPlayerId);
-                    var ui = localPlayerReady ? startUi : null;
-                    ResetLobby();
+                    EndWait();
+                    // exclu : je reste pret pour la run suivante
+                    if (included) localPlayerReady = false;
+                    NotifyLobby();
                     if (!included)
                     {
                         Log("la run est partie sans toi : attends la suivante");
@@ -336,7 +368,7 @@ namespace MultiplayerMegabonk.Session
                     BeginLoad(messageEpoch, setup.Seed);
                     Log($"run recue : seed={setup.Seed} map={setup.Map} stage={setup.Stage} tier={setup.Tier}");
                     StartRunEvent();
-                    Launch(config, ui);
+                    Launch(config, null); // jamais ouvert chez le client : lancement direct
                     break;
                 case Msg.NextStage:
                     if (!inRun) return;

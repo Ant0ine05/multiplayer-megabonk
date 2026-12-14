@@ -36,7 +36,7 @@ namespace MultiplayerMegabonk.Session
             SessionPatches.Apply(harmony);
             IL2CPPChainloader.AddUnityComponent<SessionBehaviour>();
 
-            Plugin.Log.LogInfo("[SESSION] module charge - F1 heberger, F2 rejoindre, F3 annuler (ou run simulee), F4 quitter");
+            Plugin.Log.LogInfo("[SESSION] module charge - F1 heberger, F2 rejoindre, F3 annuler le pret (ou hote simule), F4 quitter");
         }
     }
 }

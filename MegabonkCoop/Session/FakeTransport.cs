@@ -6,15 +6,21 @@ using UnityEngine;
 namespace MultiplayerMegabonk.Session
 {
     /// <summary>
-    /// Faux transport interne (en attendant S1) : un seul jeu, l'autre joueur est simule avec de la latence.
-    /// Hote : un client fantome rejoint et repond "map prete". Client : un hote fantome lance la run et donne le depart.
+    /// Faux transport interne : un seul jeu, l'autre joueur est simule avec de la latence.
+    /// Hote : un client fantome rejoint, se declare pret (avant ou apres l'hote) et repond "map prete".
+    /// Client : un hote fantome valide la partie (F3, ou quelques secondes apres mon pret) et donne le depart.
     /// </summary>
     internal sealed class FakeTransport : INetTransport
     {
+        private const float GhostReadyDelay = 3f;
+        private const float GhostHostDelay = 5f;
+
         private readonly List<(float at, Action action)> queue = new();
         private readonly List<int> players = new();
         private int hostEpoch;
         private RunSetup hostSetup;
+        private bool hostReady;  // hote fantome
+        private bool peerReady;  // hote fantome : le joueur local est pret
 
         public FakeTransport(bool host)
         {
@@ -22,6 +28,7 @@ namespace MultiplayerMegabonk.Session
             LocalPlayerId = host ? 0 : 1;
             players.Add(LocalPlayerId);
             Later(() => { players.Add(1 - LocalPlayerId); OnPlayerJoined?.Invoke(1 - LocalPlayerId); });
+            if (host) Later(GhostReady, GhostReadyDelay);
         }
 
         public bool IsHost { get; }
@@ -42,20 +49,32 @@ namespace MultiplayerMegabonk.Session
             Later(() => PeerReceives(copy));
         }
 
-        /// <summary>Client seulement : l'hote fantome lance une run (avec ou sans etape "pret").</summary>
-        public void SimulateStartRun(RunSetup setup, bool immediate)
+        /// <summary>Client seulement : l'hote fantome valide sa partie (avec ou sans etape "pret").</summary>
+        public void HostConfirms(bool immediate)
         {
-            hostSetup = setup;
-            hostEpoch++;
-            if (immediate) DeliverStart(true);
-            else Deliver(Protocol.Write(Msg.Prepare, hostEpoch, w => { Protocol.WriteSetup(w, hostSetup); w.Write(60f); }));
+            hostSetup = RunSetups.Default(Environment.TickCount & int.MaxValue);
+            if (immediate || peerReady) { DeliverStart(); return; }
+            hostReady = true;
+            DeliverReadyState();
         }
 
-        private void DeliverStart(bool includeClient)
+        private void DeliverStart()
         {
-            var ids = includeClient ? new List<int> { 0, 1 } : new List<int> { 0 };
-            Deliver(Protocol.Write(Msg.StartRun, ++hostEpoch, w => { Protocol.WriteSetup(w, hostSetup); Protocol.WriteIds(w, ids); }));
+            hostReady = peerReady = false;
+            Deliver(Protocol.Write(Msg.StartRun, ++hostEpoch, w => { Protocol.WriteSetup(w, hostSetup); Protocol.WriteIds(w, new List<int> { 0, 1 }); }));
+            DeliverReadyState();
         }
+
+        private void DeliverReadyState()
+            => Deliver(Protocol.Write(Msg.ReadyState, hostEpoch, w =>
+            {
+                w.Write(hostReady);
+                Protocol.WriteIds(w, peerReady ? new List<int> { 1 } : new List<int>());
+                w.Write(hostReady ? 60f : -1f);
+                if (hostReady) Protocol.WriteSetup(w, hostSetup);
+            }));
+
+        private void GhostReady() => Deliver(Protocol.Write(Msg.Ready, 0, w => w.Write(true)));
 
         public void Pump()
         {
@@ -71,12 +90,26 @@ namespace MultiplayerMegabonk.Session
         {
             using var r = Protocol.Read(data, out var type, out var epoch);
             if (type == Msg.Profile) { Deliver(Protocol.Write(Msg.Profile, epoch, w => { w.Write($"Joueur {2 - LocalPlayerId}"); w.Write(-1); })); return; }
-            if (IsHost && type == Msg.Prepare) { Later(() => Deliver(Protocol.Write(Msg.Ready, epoch, w => w.Write(true))), 3f); return; }
-            if (!IsHost && type == Msg.Ready) { DeliverStart(r.ReadBoolean()); return; }
-            if (IsHost && (type == Msg.StartRun || type == Msg.NextStage))
-                Deliver(Protocol.Write(Msg.MapReady, epoch, w => Protocol.WritePrint(w, new MapPrint { Simulated = true })));
-            else if (!IsHost && type == Msg.MapReady)
-                Deliver(Protocol.Write(Msg.Go, epoch));
+
+            if (IsHost)
+            {
+                if (type == Msg.StartRun) Later(GhostReady, GhostReadyDelay); // le fantome se redit pret pour la suivante
+                if (type == Msg.StartRun || type == Msg.NextStage)
+                    Deliver(Protocol.Write(Msg.MapReady, epoch, w => Protocol.WritePrint(w, new MapPrint { Simulated = true })));
+                return;
+            }
+
+            if (type == Msg.MapReady) Deliver(Protocol.Write(Msg.Go, epoch));
+            else if (type == Msg.Ready) PeerReady(r.ReadBoolean());
+        }
+
+        private void PeerReady(bool isReady)
+        {
+            if (isReady == peerReady) return;
+            peerReady = isReady;
+            if (isReady && hostReady) { DeliverStart(); return; }
+            DeliverReadyState();
+            if (isReady) Later(() => { if (peerReady) HostConfirms(false); }, GhostHostDelay);
         }
 
         private void Deliver(byte[] data)

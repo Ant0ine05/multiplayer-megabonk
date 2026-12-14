@@ -24,7 +24,7 @@ namespace MultiplayerMegabonk.Session
         /// <summary>Reinitialise les generateurs aleatoires connus du jeu.</summary>
         public static void Reseed(int salt) => Init(Seed(salt));
 
-        /// <summary>Apres la generation, chaque joueur retrouve son propre hasard (level-up, etc.).</summary>
+        /// <summary>Apres la generation et le Start() des objets crees, chaque joueur retrouve son propre hasard (level-up, etc.).</summary>
         public static void Randomize() => Init(Guid.NewGuid().GetHashCode());
 
         private static void Init(int seed)
@@ -38,6 +38,7 @@ namespace MultiplayerMegabonk.Session
             var tiles = new List<string>();
             var meshes = new List<string>();
             var objects = new List<string>();
+            var list = new List<MapObject>();
 
             var generation = UnityEngine.Object.FindObjectOfType<ProceduralTileGeneration>();
             if (generation != null && generation.tilesParent != null)
@@ -45,13 +46,18 @@ namespace MultiplayerMegabonk.Session
                     tiles.Add(Describe(t.name, t.position));
 
             foreach (var interactable in UnityEngine.Object.FindObjectsOfType<BaseInteractable>())
-                objects.Add(Describe(interactable.gameObject.name, interactable.transform.position));
+            {
+                var name = interactable.gameObject.name;
+                var p = interactable.transform.position;
+                objects.Add(Describe(name, p));
+                list.Add(new MapObject { Name = name, X = p.x, Y = p.y, Z = p.z });
+            }
 
             // indicatif seulement (particules, ennemis... peuvent differer) : aide au diagnostic
             foreach (var mesh in UnityEngine.Object.FindObjectsOfType<MeshRenderer>())
                 meshes.Add(Describe(mesh.name, mesh.transform.position));
 
-            return new MapPrint { Tiles = Hash(tiles), Objects = Hash(objects), Meshes = Hash(meshes), Interactables = objects.Count };
+            return new MapPrint { Tiles = Hash(tiles), Objects = Hash(objects), Meshes = Hash(meshes), Interactables = objects.Count, List = list.ToArray() };
         }
 
         private static string Describe(string name, Vector3 p)

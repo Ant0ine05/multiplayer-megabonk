@@ -39,8 +39,8 @@ namespace MultiplayerMegabonk.Session
                 PlayerId = id,
                 Name = local ? myName : known ? profile.name : DefaultName(id),
                 Character = local ? myCharacter : known ? profile.character : -1,
-                // l'hote est pret des qu'il a lance ; un client quand il a clique a son tour
-                Ready = waiting && (id == 0 || (local ? localPlayerReady : readySet.Contains(id)))
+                // hote : pret des qu'il a valide la map ; client : des qu'il a valide son personnage
+                Ready = id == 0 ? waiting : local ? localPlayerReady : readySet.Contains(id)
             };
         }
 
@@ -61,7 +61,7 @@ namespace MultiplayerMegabonk.Session
             if (character == myCharacter) return;
             myCharacter = character;
             SendProfile();
-            OnLobbyChanged?.Invoke();
+            NotifyLobby();
         }
 
         /// <summary>A tous, ou a un seul joueur si 'to' est donne.</summary>
@@ -77,8 +77,13 @@ namespace MultiplayerMegabonk.Session
             bool isNew = !profiles.ContainsKey(from);
             if (name.Length > MaxNameLength) name = name.Substring(0, MaxNameLength);
             profiles[from] = (name, character);
-            if (isNew) SendProfile(from);
-            OnLobbyChanged?.Invoke();
+            if (isNew)
+            {
+                SendProfile(from);
+                // l'autre s'est peut-etre branche apres OnPlayerJoined : on lui redonne l'etat "pret"
+                if (IsHost) SendReadyState();
+            }
+            NotifyLobby();
         }
 
         private static string DefaultName(int id) => $"Joueur {id + 1}";

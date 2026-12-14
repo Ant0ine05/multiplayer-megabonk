@@ -19,6 +19,7 @@ namespace MultiplayerMegabonk.Session
         {
             Patch(h, typeof(MapController), nameof(MapController.StartNewMap), prefix: nameof(StartNewMap));
             Patch(h, typeof(MapSelectionUi), nameof(MapSelectionUi.StartMap), prefix: nameof(StartMapButton));
+            Patch(h, typeof(MainMenu), nameof(MainMenu.GoToMapSelection), prefix: nameof(CharacterConfirm));
             Patch(h, typeof(MapController), nameof(MapController.RestartRun), prefix: nameof(Restart));
             Patch(h, typeof(MapController), nameof(MapController.LoadNextStage), prefix: nameof(NextStage));
             Patch(h, typeof(MapController), nameof(MapController.LoadFinalStage), prefix: nameof(FinalStage));
@@ -83,6 +84,18 @@ namespace MultiplayerMegabonk.Session
             => !Coop.Active || S.HasPendingLaunch || __instance.runConfig?.mapData == null
                || !S.HoldStart(__instance.runConfig, __instance);
 
+        // "Confirmer" de l'ecran de personnage : chez le client il vaut "pret", la map est choisie par l'hote
+        private static bool CharacterConfirm()
+        {
+            if (!Coop.Active) return true;
+            try { return !S.HoldCharacterConfirm(); }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[SESSION] confirmation du personnage : {e}");
+                return true;
+            }
+        }
+
         private static bool StartNewMap(ref RunConfig __0)
         {
             if (!Coop.Active) return true;
@@ -134,7 +147,9 @@ namespace MultiplayerMegabonk.Session
             if (!Coop.Active) return;
             GenTrace.After("etape-coroutine");
             if (__result) return;
-            MapSync.Randomize();
+            // les Start() des derniers objets crees tournent a l'image suivante : ils doivent tirer les memes
+            // nombres partout. Le hasard propre a chacun revient apres l'empreinte (CoopSession).
+            ApplyGlobals("apres-generation", Salt("apres-generation"));
             S.MapGenerated();
         }
 
