@@ -1,0 +1,7 @@
+<Project>
+  <!-- obj/bin du banc hors de l'arbre du mod : sinon le csproj du mod compilerait ses fichiers generes -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../../out/enemybench/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../../../out/enemybench/bin/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

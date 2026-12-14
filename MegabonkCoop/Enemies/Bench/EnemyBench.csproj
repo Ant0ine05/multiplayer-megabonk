@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Banc d'essai S3 sans le jeu : dotnet run -c Release (depuis ce dossier) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);ENEMY_BENCH</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Bench.cs;../EnemyProtocol.cs;../HostReplicator.cs;../ClientMirror.cs;../DamageReader.cs;../FakeLink.cs;../../Contracts/INetTransport.cs;../../Contracts/Channels.cs" />
+  </ItemGroup>
+</Project>
