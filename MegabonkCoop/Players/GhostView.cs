@@ -14,21 +14,19 @@ namespace MultiplayerMegabonk.Players
         private readonly GameObject _root;
         private readonly Transform _model;
         private readonly Animator _animator;
-        private readonly TextMesh _label;
         private bool _animFailed;
 
         public int Character { get; }
         public int Skin { get; }
         public bool Alive => _root != null && _model != null;   // false si la scene a ete dechargee
 
-        private GhostView(int character, int skin, GameObject root, Transform model, Animator animator, TextMesh label)
+        private GhostView(int character, int skin, GameObject root, Transform model, Animator animator)
         {
             Character = character;
             Skin = skin;
             _root = root;
             _model = model;
             _animator = animator;
-            _label = label;
         }
 
         /// <param name="localAnimator">Animator du joueur local, pour recopier le controller si le prefab n'en a pas.</param>
@@ -72,15 +70,12 @@ namespace MultiplayerMegabonk.Players
             try { ApplySkin(model, data, character, skin); }
             catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] skin non applique : {e.Message}"); }
 
-            TextMesh label = null;
-            try { label = CreateLabel(root.transform); }
-            catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] nom non affiche : {e.Message}"); }
             root.SetActive(true);
             model.SetActive(true);
 
             Plugin.Log.LogInfo($"[GHOST] joueur {playerId} cree : {(ECharacter)character} skin={skin} " +
-                               $"animator={(animator != null && animator.runtimeAnimatorController != null)} nom={(label != null)}");
-            return new GhostView(character, skin, root, model.transform, animator, label);
+                               $"animator={(animator != null && animator.runtimeAnimatorController != null)}");
+            return new GhostView(character, skin, root, model.transform, animator);
         }
 
         private static void Disarm(GameObject model)
@@ -107,50 +102,19 @@ namespace MultiplayerMegabonk.Players
             if (renderer != null && materials != null && materials.Length > 0) renderer.sharedMaterials = materials;
         }
 
-        private static TextMesh CreateLabel(Transform parent)
+        /// <summary>false si le fantome est masque ou detruit ; sinon l'endroit ou ecrire son nom.</summary>
+        public bool TryGetNamePosition(out Vector3 position)
         {
-            var font = FindFont();
-            if (font == null)
-            {
-                Plugin.Log.LogWarning("[GHOST] aucune police disponible : pas de nom au-dessus de la tete");
-                return null;
-            }
-            var go = new GameObject("Name");
-            go.transform.SetParent(parent, false);
-            var text = go.AddComponent<TextMesh>();
-            text.font = font;
-            go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
-            text.anchor = TextAnchor.LowerCenter;
-            text.alignment = TextAlignment.Center;
-            text.fontSize = 64;
-            text.characterSize = 0.07f;
-            text.color = Color.white;
-            return text;
-        }
-
-        private static Font FindFont()
-        {
-            // Selon ce que le build IL2CPP a conserve, l'une ou l'autre methode peut manquer.
-            try { var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); if (f != null) return f; }
-            catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] police integree indisponible : {e.Message}"); }
-            try { var all = Resources.FindObjectsOfTypeAll<Font>(); if (all != null && all.Length > 0) return all[0]; }
-            catch (Exception e) { Plugin.Log.LogWarning($"[GHOST] recherche de police impossible : {e.Message}"); }
-            return null;
+            position = default;
+            if (!Alive || !_root.activeSelf) return false;
+            position = _model.position + Vector3.up * NameHeight;
+            return true;
         }
 
         public void Apply(Vector3 position, Quaternion rotation, float animTime, PlayerState state)
         {
             _model.SetPositionAndRotation(position, rotation);
             _model.localScale = state.ModelScale.ToUnity();   // le parent est a l'echelle 1
-
-            if (_label != null)
-            {
-                _label.text = state.Dead ? $"{state.Name} (mort)" : state.Name;
-                var t = _label.transform;
-                t.position = position + Vector3.up * NameHeight;
-                var cam = Camera.main;
-                if (cam != null) t.rotation = cam.transform.rotation;
-            }
             ApplyAnimation(state.AnimState, animTime);
         }
 
