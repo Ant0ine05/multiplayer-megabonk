@@ -5,6 +5,7 @@ using Actors.Enemies;
 using Assets.Scripts.Actors;
 using Assets.Scripts.Actors.Enemies;
 using Assets.Scripts.Game.Spawning.New;
+using Assets.Scripts.Game.Spawning.New.Summoners;
 using Assets.Scripts.Inventory__Items__Pickups;
 using Assets.Scripts.Managers;
 using HarmonyLib;
@@ -77,6 +78,12 @@ namespace MultiplayerMegabonk.Enemies
             Patch(typeof(Enemy), nameof(Enemy.TryDespawn), prefix: nameof(KeepNearPlayers));
             Patch(typeof(Enemy), nameof(Enemy.EnemyDied), postfix: nameof(Died), args: Type.EmptyTypes);
             Patch(typeof(Enemy), nameof(Enemy.EnemyDied), postfix: nameof(Died), args: new[] { typeof(DamageContainer) });
+
+            // repartir les spawns entre les joueurs, et en faire plus
+            Patch(typeof(EnemyManager), nameof(EnemyManager.SpawnEnemy), prefix: nameof(SpreadSpawn), postfix: nameof(CountSpawn),
+                args: new[] { typeof(EnemyData), typeof(int), typeof(bool), typeof(EEnemyFlag), typeof(bool) });
+            Patch(typeof(BaseSummoner), nameof(BaseSummoner.GetMultiplier), postfix: nameof(ScaleCredits));
+            Patch(typeof(StageSummoner), nameof(StageSummoner.GetNumTargetEnemies), postfix: nameof(ScaleTarget));
         }
 
         private static void Patch(Type type, string method, string prefix = null, string postfix = null, Type[] args = null)
@@ -84,9 +91,11 @@ namespace MultiplayerMegabonk.Enemies
             try
             {
                 var target = AccessTools.Method(type, method, args) ?? throw new MissingMethodException(type.Name, method);
-                var hook = AccessTools.Method(typeof(EnemyPatches), prefix ?? postfix);
-                _harmony.Patch(target, prefix != null ? new HarmonyMethod(hook) : null, postfix != null ? new HarmonyMethod(hook) : null);
-                Installed.Add((target, hook));
+                var before = prefix != null ? AccessTools.Method(typeof(EnemyPatches), prefix) : null;
+                var after = postfix != null ? AccessTools.Method(typeof(EnemyPatches), postfix) : null;
+                _harmony.Patch(target, before != null ? new HarmonyMethod(before) : null, after != null ? new HarmonyMethod(after) : null);
+                if (before != null) Installed.Add((target, before));
+                if (after != null) Installed.Add((target, after));
             }
             catch (Exception e)
             {
@@ -175,6 +184,38 @@ namespace MultiplayerMegabonk.Enemies
                 if (S.Host.TryGetRemoteTarget(__instance.transform.position, out var target)) __result = target;
             }
             catch (Exception e) { Fail(nameof(Retarget), e); }
+        }
+
+        // Meme suite que le jeu dans SpawnEnemy(5) : position, puis la surcharge complete (canBeElite, taille 1).
+        private static bool SpreadSpawn(EnemyManager __instance, EnemyData __0, int __1, bool __2, EEnemyFlag __3, ref Enemy __result)
+        {
+            bool spawned = false;
+            try
+            {
+                if (!Coop.IsHost || S.Host.Remotes.Count == 0 || !S.Host.PlaceSpawn(out var position)) return true;
+                spawned = true;
+                __result = __instance.SpawnEnemy(__0, position, __1, __2, __3, true, 1f);
+                return false;
+            }
+            catch (Exception e) { Fail(nameof(SpreadSpawn), e); return !spawned; }
+        }
+
+        private static void CountSpawn(Enemy __result)
+        {
+            try { S.Host.Spawns.Done(__result != null); }
+            catch (Exception e) { Fail(nameof(CountSpawn), e); }
+        }
+
+        private static void ScaleCredits(ref float __result)
+        {
+            try { if (Coop.IsHost) __result *= S.Host.SpawnFactor; }
+            catch (Exception e) { Fail(nameof(ScaleCredits), e); }
+        }
+
+        private static void ScaleTarget(ref int __result)
+        {
+            try { if (Coop.IsHost) __result = (int)MathF.Ceiling(__result * S.Host.SpawnFactor); }
+            catch (Exception e) { Fail(nameof(ScaleTarget), e); }
         }
 
         private static void Died(Enemy __instance)

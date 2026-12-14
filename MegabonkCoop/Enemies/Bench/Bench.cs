@@ -236,6 +236,20 @@ internal static class Bench
         Check(!threw, "20000 paquets aleatoires sans exception");
     }
 
+    private static void Spawns()
+    {
+        Console.WriteLine("--- repartition des spawns");
+        Check(SpawnRules.Factor(1.5f, 0) == 1f, "sans joueur distant : facteur 1");
+        Check(SpawnRules.Factor(1f, 3) == 1f, "EnnemisParJoueur = 1 : total inchange");
+        Check(SpawnRules.Factor(1.5f, 1) == 1.5f && SpawnRules.Factor(1.5f, 3) == 2.5f, "1,5 : x1,5 a deux, x2,5 a quatre");
+        Check(SpawnRules.Factor(float.NaN, 1) == 1f && SpawnRules.Factor(100f, 1) == 4f, "config absurde bornee");
+        var target = new Vector3(100, 0, 0);
+        var players = new List<Vector3> { Vector3.Zero, target };
+        Check(SpawnRules.Acceptable(new Vector3(130, 3, 0), target, players, 20f), "point dans l'anneau accepte");
+        Check(!SpawnRules.Acceptable(new Vector3(130, 60, 0), target, players, 20f), "toit / falaise refuse");
+        Check(!SpawnRules.Acceptable(new Vector3(10, 0, 0), target, players, 20f), "trop pres d'un autre joueur refuse");
+    }
+
     private static int Main()
     {
         Run(300, 0.05, false);
@@ -243,6 +257,7 @@ internal static class Bench
         Run(500, 0.05, true);
         Run(100, 0.15, false);
         Protocol();
+        Spawns();
         Console.WriteLine(_failures == 0 ? "TOUT EST OK" : $"{_failures} ECHEC(S)");
         return _failures == 0 ? 0 : 1;
     }
