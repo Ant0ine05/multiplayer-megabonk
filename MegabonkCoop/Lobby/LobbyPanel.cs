@@ -36,7 +36,11 @@ namespace MultiplayerMegabonk.Lobby
             _view.Toggle();
         }
 
-        void Update() => Native.NativeTab.Tick();
+        void Update()
+        {
+            Native.CoopFlow.Tick();
+            Native.NativeTab.Tick();
+        }
 
         void OnGUI()
         {

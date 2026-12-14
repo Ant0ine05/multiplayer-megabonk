@@ -32,7 +32,8 @@ namespace MultiplayerMegabonk.Lobby.Native
 
         private static TMP_Text _status, _targetLabel, _targetText, _lobby, _message, _waiting, _reminder, _error;
         private static TMP_Text[,] _cells;
-        private static Btn _udp, _steam, _paste, _host, _join, _invite, _leave, _copy;
+        private static Btn _udp, _steam, _paste, _host, _join, _invite, _leave, _copy, _choose, _cancel;
+        private static MainMenu _menu;
         private static readonly List<Action> Clicks = new List<Action>(); // gardes : appeles depuis le natif
 
         private sealed class Btn
@@ -69,6 +70,13 @@ namespace MultiplayerMegabonk.Lobby.Native
                 Fail(e, menu);
                 return false;
             }
+        }
+
+        /// <summary>Message d'une ligne sous les boutons.</summary>
+        public static void Notify(string message)
+        {
+            _notice = message;
+            _nextRefresh = 0f;
         }
 
         /// <summary>A appeler a chaque image ; ne fait rien tant que l'onglet n'est pas affiche.</summary>
@@ -108,6 +116,7 @@ namespace MultiplayerMegabonk.Lobby.Native
             if (model == null || buttonModel == null) throw new InvalidOperationException("fenetre ou bouton modele introuvable");
 
             Clicks.Clear();
+            _menu = menu;
             var tab = UnityEngine.Object.Instantiate((UnityEngine.Object)model, model.transform.parent).TryCast<GameObject>();
             try
             {
@@ -171,6 +180,12 @@ namespace MultiplayerMegabonk.Lobby.Native
             _join = Button(parent, buttonModel, "Rejoindre", Left + quarter + 15f, 225f, quarter, Join);
             _invite = Button(parent, buttonModel, "Inviter", Left + 2 * (quarter + 15f), 225f, quarter, Invite);
             _leave = Button(parent, buttonModel, "Quitter", Left + 3 * (quarter + 15f), 225f, quarter, Leave);
+
+            // connecte, ces deux boutons prennent la place de la saisie
+            _choose = Button(parent, buttonModel, "Choisir", Left, 150f, 560f, Choose);
+            _cancel = Button(parent, buttonModel, "Annuler mon prêt", Left + 580f, 150f, Inner - 580f, CancelReady);
+            _choose.Go.SetActive(false);
+            _cancel.Go.SetActive(false);
 
             _lobby = Text(parent, textModel, Left, 302f, 770f, 50f, 26f);
             _copy = Button(parent, buttonModel, "Copier", Left + 785f, 302f, 196f, Copy, 50f);
@@ -347,6 +362,18 @@ namespace MultiplayerMegabonk.Lobby.Native
             _notice = "Numéro de lobby copié.";
         }
 
+        private static void Choose()
+        {
+            _notice = "";
+            if (Coop.Active && _menu != null) _menu.GoToCharacterSelection();
+        }
+
+        private static void CancelReady()
+        {
+            _notice = "";
+            if (Coop.Active) Coop.Session.CancelReady();
+        }
+
         // ---- affichage ----
 
         private static void Refresh()
@@ -369,6 +396,8 @@ namespace MultiplayerMegabonk.Lobby.Native
             var rows = LobbyRoster.Build(session, net, out int localId);
             bool isHost = !idle && (localId == 0 || state == NetState.Hosting);
             bool waiting = session != null && session.WaitingForReady;
+            bool connected = Coop.Active && (!isHost || rows.Count > 1);
+            bool localReady = connected && session.LocalReady;
 
             Set(_status, "Statut : " + LobbyView.Describe(state) + (idle ? "" : isHost ? "  -  tu es l'hôte" : "  -  tu es client"));
 
@@ -377,6 +406,12 @@ namespace MultiplayerMegabonk.Lobby.Native
             _udp.Enable(idle);
             _steam.Enable(idle);
             _paste.Enable(idle);
+
+            bool changed = Show(_choose, connected) | Show(_cancel, localReady) | Show(_paste, !connected);
+            Show(_targetLabel.gameObject, !connected);
+            Show(_input != null ? _input.gameObject : _targetText.gameObject, !connected);
+            Set(_choose.Label, isHost ? "Choisir ma partie" : "Choisir mon personnage");
+            if (changed) UiClone.Get<Window>(_tab)?.FindAllButtonsInWindow(); // manette
             if (_input != null) { if (_input.interactable != idle) _input.interactable = idle; }
             else Set(_targetText, Target);
             Set(_targetLabel, mode == NetMode.Udp ? "Adresse ip:port" : "Numéro de lobby");
@@ -407,21 +442,27 @@ namespace MultiplayerMegabonk.Lobby.Native
                 Set(_cells[i + 1, 4], ping < 0 ? "-" : ping + " ms");
             }
 
-            var wait = "";
-            if (waiting)
-            {
-                float left = session.ReadyTimeLeft;
-                wait = left >= 0f ? $"En attente des joueurs : départ dans {Mathf.CeilToInt(left)} s au plus" : "En attente des joueurs...";
-                if (!isHost)
-                    wait += LobbyView.IsReady(rows, localId)
-                        ? "\nTu es prêt."
-                        : "\nRetour, puis choisis ton personnage et lance pour être prêt.";
-            }
-            Set(_waiting, wait);
+            Set(_waiting, connected ? WaitText(session, rows, localId, isHost, waiting, localReady) : "");
             Set(_reminder, isHost ? "Choisis la map et le tier dans le menu du jeu." : "");
 
             var error = LobbyRoster.Clean(net.LastError, 160);
             Set(_error, error.Length > 0 ? "Erreur : " + error : "");
+        }
+
+        private static string WaitText(ICoopSession session, List<LobbyRoster.Row> rows, int localId,
+            bool isHost, bool waiting, bool localReady)
+        {
+            int missing = 0;
+            foreach (var row in rows)
+                if (!row.Ready && !(waiting && row.Id == 0)) missing++;
+
+            float left = waiting ? session.ReadyTimeLeft : -1f;
+            var countdown = left >= 0f ? $" - départ dans {Mathf.CeilToInt(left)} s au plus" : "";
+            if (isHost)
+                return (missing > 0 ? $"En attente de {missing} joueur(s)" : "Tout le monde est prêt") + countdown;
+
+            bool ready = localReady || LobbyView.IsReady(rows, localId);
+            return (ready ? "Tu es prêt, en attente des autres" : "Choisis ton personnage") + countdown;
         }
 
         private static void Set(TMP_Text text, string value)
@@ -429,9 +470,14 @@ namespace MultiplayerMegabonk.Lobby.Native
             if (text.text != value) text.text = value;
         }
 
-        private static void Show(Btn button, bool visible)
+        private static bool Show(Btn button, bool visible) => Show(button.Go, visible);
+
+        /// <summary>Vrai si la visibilite a change.</summary>
+        private static bool Show(GameObject go, bool visible)
         {
-            if (button.Go.activeSelf != visible) button.Go.SetActive(visible);
+            if (go.activeSelf == visible) return false;
+            go.SetActive(visible);
+            return true;
         }
     }
 }
