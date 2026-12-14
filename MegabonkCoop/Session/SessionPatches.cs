@@ -3,6 +3,7 @@ using System.Linq;
 using System.Reflection;
 using Assets.Scripts.Game.Other;
 using Assets.Scripts.Managers;
+using Assets.Scripts.MapGeneration.ProceduralTiles;
 using HarmonyLib;
 using MultiplayerMegabonk.Contracts;
 
@@ -17,9 +18,9 @@ namespace MultiplayerMegabonk.Session
         public static void Apply(Harmony h)
         {
             Patch(h, typeof(MapController), nameof(MapController.StartNewMap), prefix: nameof(StartNewMap));
-            Patch(h, typeof(MapController), nameof(MapController.RestartRun), prefix: nameof(BeforeRestart), postfix: nameof(AfterRestart));
-            Patch(h, typeof(MapController), nameof(MapController.LoadNextStage), prefix: nameof(NextStage), postfix: nameof(AfterStage));
-            Patch(h, typeof(MapController), nameof(MapController.LoadFinalStage), prefix: nameof(FinalStage), postfix: nameof(AfterStage));
+            Patch(h, typeof(MapController), nameof(MapController.RestartRun), prefix: nameof(Restart));
+            Patch(h, typeof(MapController), nameof(MapController.LoadNextStage), prefix: nameof(NextStage));
+            Patch(h, typeof(MapController), nameof(MapController.LoadFinalStage), prefix: nameof(FinalStage));
             Patch(h, typeof(InteractablePortal), nameof(InteractablePortal.Interact), prefix: nameof(HostOnlyInteract));
             Patch(h, typeof(InteractableBossSpawnerFinal), nameof(InteractableBossSpawnerFinal.Interact), prefix: nameof(HostOnlyInteract));
 
@@ -31,16 +32,26 @@ namespace MultiplayerMegabonk.Session
                 else Patch(h, coroutine, "MoveNext", prefix: nameof(BeforeGenerationStep), postfix: nameof(AfterGenerationStep));
             }
 
-            Patch(h, typeof(MapGenerator), nameof(MapGenerator.GenerateMap), prefix: nameof(TerrainSeed), args: new[] { typeof(int) });
-            Patch(h, typeof(MapGenerationController), nameof(MapGenerationController.CryptGeneration), prefix: nameof(CryptSeed));
-            Patch(h, typeof(ProceduralTileGeneration), nameof(ProceduralTileGeneration.Generate), prefix: nameof(SeedTiles));
-            Patch(h, typeof(GenerateTileObjects), nameof(GenerateTileObjects.Generate), prefix: nameof(SeedTileObjects));
-            Patch(h, typeof(RandomObjectPlacer), nameof(RandomObjectPlacer.GenerateInteractables), prefix: nameof(SeedPlacer));
-            Patch(h, typeof(SpawnInteractables), nameof(SpawnInteractables.SpawnChests), prefix: nameof(SeedChests));
-            Patch(h, typeof(SpawnInteractables), nameof(SpawnInteractables.SpawnShrines), prefix: nameof(SeedShrines));
-            Patch(h, typeof(SpawnInteractables), nameof(SpawnInteractables.SpawnOther), prefix: nameof(SeedOther));
-            Patch(h, typeof(SpawnInteractables), nameof(SpawnInteractables.SpawnRails), prefix: nameof(SeedRails));
+            // methodes qui recoivent leur graine en argument : on la remplace
+            Patch(h, typeof(MapGenerator), nameof(MapGenerator.GenerateMap), nameof(SeedArg0), nameof(AfterPhase), new[] { typeof(int) });
+            Patch(h, typeof(MapGenerationController), nameof(MapGenerationController.CryptGeneration), nameof(SeedArg0), nameof(AfterPhase));
+            Patch(h, typeof(Maze), nameof(Maze.Generate), nameof(SeedArg2), nameof(AfterPhase));
+            Patch(h, typeof(MazeHeightGenerator), nameof(MazeHeightGenerator.GenerateHeight), nameof(SeedArg2), nameof(AfterPhase));
+            Patch(h, typeof(MazeHeightGenerator), nameof(MazeHeightGenerator.GenerateHeightHein), nameof(SeedArg2), nameof(AfterPhase));
+            Patch(h, typeof(MazeHeightGenerator), nameof(MazeHeightGenerator.GenerateHeightMe), nameof(SeedArg2), nameof(AfterPhase));
+
+            // methodes qui tirent dans les generateurs globaux : on les reinitialise avant
+            Seeded(h, typeof(ProceduralTileGeneration), nameof(ProceduralTileGeneration.Generate));
+            Seeded(h, typeof(GenerateTileObjects), nameof(GenerateTileObjects.Generate));
+            Seeded(h, typeof(RandomObjectPlacer), nameof(RandomObjectPlacer.GenerateInteractables));
+            Seeded(h, typeof(SpawnInteractables), nameof(SpawnInteractables.SpawnChests));
+            Seeded(h, typeof(SpawnInteractables), nameof(SpawnInteractables.SpawnShrines));
+            Seeded(h, typeof(SpawnInteractables), nameof(SpawnInteractables.SpawnOther));
+            Seeded(h, typeof(SpawnInteractables), nameof(SpawnInteractables.SpawnRails));
         }
+
+        private static void Seeded(Harmony h, Type type, string method)
+            => Patch(h, type, method, nameof(SeedGlobals), nameof(AfterPhase));
 
         private static void Patch(Harmony h, Type type, string method, string prefix = null, string postfix = null, Type[] args = null)
         {
@@ -58,10 +69,11 @@ namespace MultiplayerMegabonk.Session
         private static HarmonyMethod Hook(string name)
             => name == null ? null : new HarmonyMethod(typeof(SessionPatches), name);
 
-        private static int stageDepth; // > 0 pendant un chargement d'etape : les appels imbriques n'annoncent rien
-
         private static CoopSession S => SessionModule.Current;
-        private static bool Blocked => Coop.IsClient && !S.Applying;
+
+        // pendant un chargement, les appels internes du jeu (StartNewMap -> LoadNextStage) font partie de l'ordre en cours
+        private static bool Blocked => Coop.IsClient && !S.Applying && !S.Loading;
+        private static bool ShouldAnnounce => Coop.IsHost && !S.Loading;
 
         // ---- flux de run ----
 
@@ -69,34 +81,26 @@ namespace MultiplayerMegabonk.Session
         {
             if (!Coop.Active) return true;
             if (Blocked) { Plugin.Log.LogInfo("[SESSION] seul l'hote lance la run"); return false; }
-            if (Coop.IsHost && stageDepth == 0) S.AnnounceRun(RunSetups.From(__0));
+            if (ShouldAnnounce) S.AnnounceRun(RunSetups.From(__0));
             return true;
         }
 
-        private static bool BeforeRestart(out int __state)
+        private static bool Restart()
         {
-            __state = SessionModule.Current.Announcements;
-            return !Coop.Active || !Blocked;
-        }
-
-        private static void AfterRestart(int __state)
-        {
-            // si RestartRun ne passe pas par StartNewMap, on annonce ici
-            if (Coop.IsHost && S.Announcements == __state) S.AnnounceRun(RunSetups.From(MapController.runConfig));
-        }
-
-        private static bool NextStage(out bool __state) => Stage(false, out __state);
-        private static bool FinalStage(out bool __state) => Stage(true, out __state);
-        private static void AfterStage(bool __state) { if (__state) stageDepth--; }
-
-        private static bool Stage(bool final, out bool entered)
-        {
-            entered = false;
             if (!Coop.Active) return true;
             if (Blocked) return false;
-            if (Coop.IsHost && stageDepth == 0) S.AnnounceStage(final);
-            stageDepth++;
-            entered = true;
+            if (ShouldAnnounce) S.AnnounceRun(RunSetups.From(MapController.runConfig));
+            return true;
+        }
+
+        private static bool NextStage() => Stage(false);
+        private static bool FinalStage() => Stage(true);
+
+        private static bool Stage(bool final)
+        {
+            if (!Coop.Active) return true;
+            if (Blocked) return false;
+            if (ShouldAnnounce) S.AnnounceStage(final);
             return true;
         }
 
@@ -110,23 +114,58 @@ namespace MultiplayerMegabonk.Session
 
         // ---- generation deterministe ----
 
-        private static void BeforeGenerationStep() { if (Coop.Active) MapSync.Reseed(1); }
+        private static void BeforeGenerationStep() { if (Coop.Active) ApplyGlobals("etape-coroutine", 1); }
 
         private static void AfterGenerationStep(bool __result)
         {
-            if (!Coop.Active || __result) return;
+            if (!Coop.Active) return;
+            GenTrace.After("etape-coroutine");
+            if (__result) return;
             MapSync.Randomize();
             S.MapGenerated();
         }
 
-        private static void TerrainSeed(ref int __0) { if (Coop.Active) __0 = MapSync.Seed(2); }
-        private static void CryptSeed(ref int __0) { if (Coop.Active) __0 = MapSync.Seed(3); }
-        private static void SeedTiles() { if (Coop.Active) MapSync.Reseed(4); }
-        private static void SeedTileObjects() { if (Coop.Active) MapSync.Reseed(5); }
-        private static void SeedPlacer() { if (Coop.Active) MapSync.Reseed(6); }
-        private static void SeedChests() { if (Coop.Active) MapSync.Reseed(7); }
-        private static void SeedShrines() { if (Coop.Active) MapSync.Reseed(8); }
-        private static void SeedOther() { if (Coop.Active) MapSync.Reseed(9); }
-        private static void SeedRails() { if (Coop.Active) MapSync.Reseed(10); }
+        private static void SeedGlobals(MethodBase __originalMethod)
+        {
+            if (!Coop.Active) return;
+            string phase = Phase(__originalMethod);
+            ApplyGlobals(phase, Salt(phase));
+        }
+
+        private static void SeedArg0(MethodBase __originalMethod, ref int __0) => ReplaceSeed(__originalMethod, ref __0);
+        private static void SeedArg2(MethodBase __originalMethod, ref int __2) => ReplaceSeed(__originalMethod, ref __2);
+
+        private static void AfterPhase(MethodBase __originalMethod)
+        {
+            if (Coop.Active) GenTrace.After(Phase(__originalMethod));
+        }
+
+        private static void ApplyGlobals(string phase, int salt)
+        {
+            GenTrace.Before(phase, MapSync.Seed(salt), GenTrace.State());
+            MapSync.Reseed(salt);
+        }
+
+        private static void ReplaceSeed(MethodBase method, ref int seed)
+        {
+            if (!Coop.Active) return;
+            string phase = Phase(method);
+            int ours = MapSync.Seed(Salt(phase));
+            GenTrace.Before(phase, ours, $"graine={seed}");
+            seed = ours;
+        }
+
+        private static string Phase(MethodBase method) => $"{method.DeclaringType.Name}.{method.Name}";
+
+        /// <summary>Sel stable, identique sur les deux machines (string.GetHashCode ne l'est pas).</summary>
+        private static int Salt(string phase)
+        {
+            unchecked
+            {
+                uint h = 2166136261u;
+                foreach (var c in phase) h = (h ^ c) * 16777619u;
+                return (int)h;
+            }
+        }
     }
 }

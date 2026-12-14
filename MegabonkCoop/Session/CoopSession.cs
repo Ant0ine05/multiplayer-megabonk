@@ -45,7 +45,8 @@ namespace MultiplayerMegabonk.Session
 
         /// <summary>Vrai pendant qu'on execute un ordre de l'hote : les patchs client laissent passer.</summary>
         internal bool Applying { get; private set; }
-        internal int Announcements => epoch;
+        /// <summary>Vrai entre l'ordre de chargement et la fin de la generation locale.</summary>
+        internal bool Loading { get; private set; }
 
         // ---- commandes ----
 
@@ -150,7 +151,8 @@ namespace MultiplayerMegabonk.Session
             bool backToMenu = menu && leftMenu;
 
             var game = GameManager.Instance;
-            bool over = !menu && game != null && game.isGameOver;
+            // pendant un redemarrage, isGameOver reste vrai tant que la nouvelle scene n'est pas chargee
+            bool over = !Loading && !menu && game != null && game.isGameOver;
             if (inRun && (backToMenu || over))
             {
                 if (IsHost) Send(Msg.EndRun);
@@ -188,12 +190,15 @@ namespace MultiplayerMegabonk.Session
         /// <summary>La generation de la map locale est terminee.</summary>
         internal void MapGenerated()
         {
+            Loading = false;
             if (inRun) printDelay = 3; // laisse les Start()/Destroy() de Unity se terminer
         }
 
         private void BeginLoad(int newEpoch, int seed)
         {
             Release();
+            Loading = true;
+            GenTrace.Reset();
             epoch = newEpoch;
             RunSeed = seed;
             ready.Clear();
@@ -203,6 +208,7 @@ namespace MultiplayerMegabonk.Session
 
         private void ReportMapReady()
         {
+            GenTrace.Summary();
             var print = MapSync.Fingerprint();
             Log($"map prete (seed={RunSeed}) {print}");
             localReady = true;
@@ -251,6 +257,7 @@ namespace MultiplayerMegabonk.Session
             Resume();
             localReady = false;
             printDelay = 0;
+            Loading = false;
         }
 
         // ---- reseau ----
