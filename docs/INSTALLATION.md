@@ -22,10 +22,9 @@ Pré-requis : Windows, Megabonk installé, Steam ouvert, Git.
 git clone https://github.com/Ant0ine05/multiplayer-megabonk.git
 cd multiplayer-megabonk
 $env:MEGABONK_DIR = "C:\chemin\vers\Megabonk"   # seulement si ce n'est pas le chemin par défaut
-.\install.ps1 -InstallDotnet                    # BepInEx + steam_appid.txt + SDK .NET 8 local
-# lance le jeu UNE fois puis ferme-le (génération des assemblies)
-.\deploy.ps1                                    # compile et installe le mod
+.\init-dev.ps1 -SaveGameDir                    # BepInEx + SDK .NET 8 local + 1er lancement du jeu (generation) + compilation + installation
 ```
+`init-dev.ps1` fait tout ce qui se faisait à la main (installer BepInEx, lancer le jeu une fois puis le fermer, compiler, installer). Options : `-GameDir`, `-Sessions S5,S6` (dossiers de travail), `-SkipGame`, `-SkipBuild` ; détails dans `DEVELOPPEMENT.md`.
 Vérification : même ligne `[PATCH] ...` dans `BepInEx\LogOutput.log`.
 
 Pour fabriquer le zip à donner à un joueur : `.\package.ps1` → `dist\MultiplayerMegabonk-<version>.zip`.
@@ -37,8 +36,8 @@ Le dossier du jeu se règle par `-GameDir <chemin>` sur chaque script, par la va
 - Tout retirer : supprimer aussi `BepInEx\`, `dotnet\`, `winhttp.dll`, `doorstop_config.ini`, `changelog.txt` (et `steam_appid.txt` si créé par `install.ps1`).
 
 ## Jouer à plusieurs
-- **Deux instances sur une machine** (tests) : voir `DEVELOPPEMENT.md`.
-- **Deux machines** : pas encore validé. L'UDP demande qu'un port (par défaut 27777) soit joignable chez l'hôte ; le lobby Steam (F10) n'est pas encore testé avec deux comptes.
+- **Deux instances sur une machine** (tests) : `.\test2.ps1 -Manuel` (salon à la main) ou `.\test2.ps1` (connexion automatique), voir `DEVELOPPEMENT.md`.
+- **Deux machines** : bouton **Multijoueur** du menu. Mode **Local** (adresse IP, port 27777 UDP joignable chez l'hôte ou VPN) validé en test local ; mode **Steam** non validé avec deux comptes.
 
 ## Problèmes courants
 | Symptôme | Piste |

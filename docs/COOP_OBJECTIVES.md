@@ -160,7 +160,7 @@ Git : ne fais JAMAIS git add / commit / push (c est moi qui le fais). À la fin,
 | S0 Socle et contrats | ✅ | commit `ec272ea`, build OK, `deploy.ps1` testé |
 | S1 Transport | ✅ UDP validé à 2 instances ; Steam non testé | hook Steam à la demande, INetControl OK |
 | S2 Joueur distant | ✅ validé en jeu (solo test + réseau réel) | nom en IMGUI |
-| S3 Ennemis | ✅ fusionné dans main (72e4603) ; validé à 2 instances (14:31) | animation côté client et 300+ ennemis en vrai : à faire |
+| S3 Ennemis | ✅ synchro validée ; apparitions autour des deux joueurs validées | animation côté client, 300+ ennemis et test avec un tiers à faire |
 | S4 Session / run | ✅ prêt indépendant de l’hôte (LocalReady/CancelReady) codé, à tester en jeu | build « flow » déployé |
 | S5 Monde | ⏳ | prompt écrit (vague 2), attend la fusion de S3 |
 | S6 Progression | ⏳ | prompt écrit (vague 2) : XP/or individuels, pas d’arrêt du temps, mort |

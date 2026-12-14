@@ -416,3 +416,30 @@ Source : strings de `global-metadata.dat`. Les signatures exactes restent à con
 ### 2026-12-14 (suite 25) — S4 : correction map tier 1 déployée (build « flow4 »)
 - S4 a rendu sa correction (MapSync, Lobby, Session/). Build d'essai déployé : `main` + `Session/` S4 corrigé + `Lobby/` S8b + `Enemies/` S3 (marqueur `flow4`, dll 193 024 octets, 16:23, 0 erreur 0 avertissement). Différence de `Contracts/` avec le worktree S4 attendue (le contrat `LocalReady/CancelReady` n'est que dans `ModDev`).
 - À vérifier : `MAP IDENTIQUE` à tier 0, 1 et 2, et sur au moins deux maps ; sinon coller les lignes `[SESSION] map prete` des deux fenêtres.
+
+### 2026-12-14 (suite 26) — commits et fusions faits par le coordinateur (autorisation exceptionnelle de l'utilisateur)
+- Commits : `main` 8892c50 (contrat LocalReady/CancelReady + docs), `s4` 83e9099, `s8b` 71d9df0, `s3` 1b9ed24 ; `git merge main` dans chaque branche sans conflit ; fusion de s4, s8b, s3 dans `main` sans conflit (1d6aa5f). Build `main` : 0 erreur, 0 avertissement. Aucun `--force`, `reset` ni suppression de branche.
+- Non poussé à ce moment : 9 commits d'avance sur origin/main, push soumis à l'accord de l'utilisateur (dépôt public).
+- À noter : le flux du salon et S3 (spawns) sont fusionnés mais pas tous validés en jeu ; la correction S4 de la map à tier 1 attend son test (`MAP IDENTIQUE` à tier 0, 1, 2).
+
+### 2026-12-14 (suite 27) — validations utilisateur sur le build main (1d6aa5f)
+- Interface (bouton, onglet natif, flux salon : Choisir ma partie/personnage, Prêt, retour au salon) : validée.
+- S3 : les ennemis apparaissent bien autour de l'hôte ET du client (rapport utilisateur). Le gel du temps à l'ouverture d'un choix d'amélioration reste celui du jeu (S6 non lancé) : l'hôte se fige, et les ennemis du client s'arrêtent avec lui.
+- Prochain test voulu : vraie partie avec une autre personne (Steam non validé ; repli : mode Local par adresse IP via VPN type Tailscale/ZeroTier, ou redirection de port).
+
+### 2026-12-14 (suite 28) — bugs rapportés par l'utilisateur
+- **Couronne blanche** des boss et gros ennemis chez le client (texture ou matériau absent). Cause probable côté S3 : le client appelle `SpawnEnemy` avec `summonerId`/`waveNumber` à 0 et les boss passent par `SpawnBoss` non géré. Investigation confiée à S3 (dump de l'habillage des ennemis marqués, SpawnBoss, paramètres manquants).
+- **Mort d'un joueur** : seul l'état `Dead` est envoyé et le fantôme affiche « (mort) ». Pas de mode spectateur : la caméra de l'autre joueur reste sur son propre personnage. À traiter par S6 (spectateur qui suit un joueur vivant ; fin de run quand tous sont morts).
+- S6 et S5 toujours non lancés (pas de worktree).
+
+### 2026-12-14 — S3 : ennemis blancs chez le client (build OK, **à déployer (S3)**, pas testé en jeu)
+- Cause (désassemblage) : `Enemy.Damage` pose le matériau blanc et c'est `Enemy.MyFixedUpdate` (bloqué chez le client) qui le retire ; `ClientWorld` appelait `MakeWhite` sans jamais `ResetMaterial` : tout ennemi touché et survivant restait blanc. Corrigé (retrait après 0,1 s).
+- Couronne = `EnemyStatusSymbols`, créée par `InitEnemy` → `CheckStatusSymbols` d'après `enemyFlag` seul (déjà transmis) ; boss inclus par `SpawnEnemy`, pas besoin de `SpawnBoss`. Si l'icône seule reste blanche : capture d'écran à fournir. Non fait : `bossList` chez le client (barre de boss non vérifiée).
+- Animation : pas d'`Animator` sur les ennemis (`AnimatedMesh.Update`, autonome) ; aucune cause d'arrêt trouvée. Ajouté : relance si désactivé/en pause + ligne `animation : N/M changent d'image` (client, touche Fin).
+
+### 2026-12-14 (suite 29) — documentation de reprise, script d'initialisation, correctif S3
+- **README** (partie joueur uniquement) mis à jour : état du mod (ce qui marche / manque), installation, « Jouer à plusieurs » (bouton Multijoueur, Local par IP/VPN, Steam non validé, Prêt), désinstallation.
+- **`init-dev.ps1`** (nouveau) : initialise un poste de développement en une commande (BepInEx be.793, SDK .NET 8 local, premier lancement automatique du jeu pour générer `BepInEx\interop`, worktrees par session `-Sessions S5,S6`, compilation et installation). Testé : syntaxe OK, exécution complète OK (a créé le worktree `ModDev_S5`, branche s5). `-SaveGameDir` mémorise `MEGABONK_DIR`.
+- **`docs/COORDINATION.md`** (nouveau, copie à la racine du jeu) : rôle du coordinateur, 15 règles, cycle de travail, rôle de chaque session S0 à S8b, résultats, tableau des échecs et leçons, à venir, procédure de reprise dans une nouvelle conversation, checklists. `DEVELOPPEMENT.md` (premier démarrage, déplacement du projet) et `INSTALLATION.md` mis à jour.
+- **S3 (correctif « blanc »)** : le flash de dégât restait sur les ennemis touchés chez le client (méthode qui le retire bloquée côté client) ; matériau restauré après 0,1 s ; doute sur la couronne seule (à confirmer par capture) ; boss via la même fonction que les autres ennemis (barre de vie boss côté client non vérifiée) ; pas d'Animator : animation relancée si en pause, compteur `animation : N/M` (touche Fin). Build d'essai déployé : `main` + `Enemies/` S3 (marqueur `s3fix`).
+- Version du mod toujours 0.1.0 dans `Plugin.cs` (à décider : 0.2.0).
