@@ -12,6 +12,7 @@ namespace MultiplayerMegabonk.Lobby
     public static class LobbyModule
     {
         internal static ConfigEntry<KeyCode> ToggleKey;
+        internal static ConfigEntry<KeyCode> DumpKey;
         internal static ConfigEntry<NetMode> Mode;
         internal static ConfigEntry<string> UdpTarget;
 
@@ -19,6 +20,7 @@ namespace MultiplayerMegabonk.Lobby
         {
             var config = new ConfigFile(Path.Combine(Paths.ConfigPath, "multiplayer.megabonk.lobby.cfg"), true);
             ToggleKey = config.Bind("Salon", "Touche", KeyCode.PageUp, "Ouvre ou ferme le salon (nom de KeyCode Unity).");
+            DumpKey = config.Bind("Debug", "ToucheDumpUi", KeyCode.F10, "En mode debug : ecrit la hierarchie du menu principal dans BepInEx/ui_dump.txt.");
             Mode = config.Bind("Salon", "Mode", NetMode.Udp, "Dernier mode choisi dans le salon : Udp ou Steam.");
             UdpTarget = config.Bind("Salon", "AdresseUdp", "127.0.0.1:27777", "Derniere adresse ip:port saisie dans le salon.");
 

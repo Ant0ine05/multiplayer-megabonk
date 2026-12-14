@@ -75,7 +75,7 @@ namespace MultiplayerMegabonk.Lobby
 
             // mode et cible
             GUI.enabled = idle;
-            if (GUI.Button(new Rect(Left, 52f, 110f, 24f), mode == NetMode.Udp ? "> UDP <" : "UDP")) SetMode(NetMode.Udp);
+            if (GUI.Button(new Rect(Left, 52f, 110f, 24f), mode == NetMode.Udp ? "> Local <" : "Local")) SetMode(NetMode.Udp);
             if (GUI.Button(new Rect(Left + 116f, 52f, 110f, 24f), mode == NetMode.Steam ? "> Steam <" : "Steam")) SetMode(NetMode.Steam);
             GUI.enabled = true;
 
@@ -147,8 +147,7 @@ namespace MultiplayerMegabonk.Lobby
                 bool self = row.Id == localId;
                 // l'hote mesure chaque client ; un client ne mesure que l'hote
                 int ping = self ? -1 : net.PingMs(row.Id);
-                // pendant l'attente, l'hote est celui qui a lance
-                string ready = waiting && row.Id == 0 ? "prêt" : !row.HasProfile ? "-" : row.Ready ? "prêt" : "pas prêt";
+                string ready = ReadyText(row, waiting);
                 Cells(y,
                     self ? row.Name + " (toi)" : row.Name,
                     row.Id == 0 ? "hôte" : "client",
@@ -158,6 +157,10 @@ namespace MultiplayerMegabonk.Lobby
                 y += 22f;
             }
         }
+
+        internal static string ReadyText(LobbyRoster.Row row, bool waiting)
+            // pendant l'attente, l'hote est celui qui a lance
+            => waiting && row.Id == 0 ? "prêt" : !row.HasProfile ? "-" : row.Ready ? "prêt" : "pas prêt";
 
         private static void Cells(float y, string name, string role, string character, string ready, string ping)
         {
@@ -198,7 +201,7 @@ namespace MultiplayerMegabonk.Lobby
 
         private void Unfocus() => _udp.Focused = _lobby.Focused = false;
 
-        private static string Describe(NetState state) => state switch
+        internal static string Describe(NetState state) => state switch
         {
             NetState.Hosting => "hébergement, en attente d'un joueur",
             NetState.Joining => "connexion en cours...",
@@ -206,14 +209,14 @@ namespace MultiplayerMegabonk.Lobby
             _ => "hors ligne",
         };
 
-        private static bool IsReady(System.Collections.Generic.List<LobbyRoster.Row> rows, int localId)
+        internal static bool IsReady(System.Collections.Generic.List<LobbyRoster.Row> rows, int localId)
         {
             foreach (var row in rows)
                 if (row.Id == localId) return row.Ready;
             return false;
         }
 
-        private static string CharacterName(int character) => character < 0 ? "inconnu" : ((ECharacter)character).ToString();
+        internal static string CharacterName(int character) => character < 0 ? "inconnu" : ((ECharacter)character).ToString();
 
         private static bool InMainMenu()
         {
