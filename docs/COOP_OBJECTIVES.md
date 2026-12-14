@@ -166,7 +166,7 @@ Git : ne fais JAMAIS git add / commit / push (c est moi qui le fais). À la fin,
 | S6 Progression | ⏳ | prompt écrit (vague 2) : XP/or individuels, pas d’arrêt du temps, mort |
 | S7 Sécurité / Debug | ✅ validé en jeu | procédure 2 instances, test2.ps1 |
 | S8 Salon (IMGUI) | ✅ fusionné, panneau PageUp (retour visuel à confirmer) | Lobby/ + membres INetControl dans Net/ |
-| S8b Interface native | ⏳ étapes 1 (dump) et 2 (bouton « Multijoueur ») validées en jeu ; étape 3 (onglet natif) en cours | repli IMGUI conservé |
+| S8b Interface native | ✅ validé par l’utilisateur (onglet natif, bouton Multijoueur ; mode « Local ») | à commiter et fusionner (s8b) |
 
 ## 6. Points à valider avec l'utilisateur
 - Le hello world a-t-il été testé en jeu (hooks qui se déclenchent) ? Pas encore confirmé.

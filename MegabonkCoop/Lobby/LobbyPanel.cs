@@ -1,6 +1,7 @@
 using System;
 using Il2CppInterop.Runtime;
 using Il2CppInterop.Runtime.Injection;
+using MultiplayerMegabonk.Debug;
 using UnityEngine;
 
 namespace MultiplayerMegabonk.Lobby
@@ -27,6 +28,16 @@ namespace MultiplayerMegabonk.Lobby
             go.AddComponent(Il2CppType.Of<LobbyPanel>());
         }
 
+        /// <summary>Ouvre ou ferme le salon IMGUI depuis le bouton du menu.</summary>
+        internal static void ToggleView()
+        {
+            if (_failed) return;
+            _view ??= new LobbyView();
+            _view.Toggle();
+        }
+
+        void Update() => Native.NativeTab.Tick();
+
         void OnGUI()
         {
             if (_failed) return;
@@ -38,6 +49,11 @@ namespace MultiplayerMegabonk.Lobby
                 if (e.type == EventType.KeyDown && e.keyCode == LobbyModule.ToggleKey.Value)
                 {
                     _view.Toggle();
+                    e.Use();
+                }
+                if (e.type == EventType.KeyDown && e.keyCode == LobbyModule.DumpKey.Value && DebugState.Enabled)
+                {
+                    Native.UiDump.Run();
                     e.Use();
                 }
                 if (!_view.Open) return;

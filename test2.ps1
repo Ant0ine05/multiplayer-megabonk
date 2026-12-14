@@ -9,7 +9,7 @@
  Les variables ne sont posees que pour les deux processus lances, jamais pour ton terminal ni ton jeu normal.
  Script volontairement sans accents (PowerShell 5.1 lit mal l'UTF-8 sans BOM).
 #>
-param([switch]$Logs, [switch]$Stop, [string]$GameDir = "")
+param([switch]$Logs, [switch]$Stop, [switch]$Manuel, [string]$GameDir = "")
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\common.ps1"
 $game = Resolve-GameDir $GameDir
@@ -54,6 +54,22 @@ if (Test-Path $ghostCfg) {
 }
 # anciens logs
 Remove-Item (Join-Path $bep "LogOutput*.log") -ErrorAction SilentlyContinue
+
+if ($Manuel) {
+    # 2 jeux SANS connexion automatique : on teste le salon (bouton Multijoueur) a la main
+    $env:MEGABONK_COOP_NOSAVE = "1"
+    try {
+        Write-Host "Lancement du jeu 1..." -ForegroundColor Green
+        Start-Process $exe -WorkingDirectory $game | Out-Null
+        Start-Sleep -Seconds 25
+        Write-Host "Lancement du jeu 2..." -ForegroundColor Green
+        Start-Process $exe -WorkingDirectory $game | Out-Null
+    } finally { Remove-Item Env:MEGABONK_COOP_NOSAVE -ErrorAction SilentlyContinue }
+    Write-Host ""
+    Write-Host "Deux jeux lances, non connectes (aucune sauvegarde). Jeu 1 : Multijoueur > Heberger. Jeu 2 : Multijoueur > Rejoindre (127.0.0.1:27777)."
+    Write-Host "Ensuite : .	est2.ps1 -Logs"
+    exit 0
+}
 
 $env:MEGABONK_COOP_NOSAVE = "1"
 $env:MEGABONK_COOP_DEBUG  = "1"

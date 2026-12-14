@@ -355,3 +355,12 @@ Source : strings de `global-metadata.dat`. Les signatures exactes restent à con
 - **Décision 3 — pas d'arrêt du temps en coop** : level-up, menu pause, fenêtres de coffre/boutique ne mettent plus `Time.timeScale` à 0 quand `Coop.Active`. Raison majeure : un hôte qui fige son jeu fige la simulation et les envois, donc l'ennemi de tous. Option de config `ProtectionPendantChoix` (courte invulnérabilité pendant un choix, activée par défaut) ; le joueur reste libre de bouger.
 - Coffres/sanctuaires (S5) : l'état « ouvert/utilisé » est synchronisé, le **butin va à celui qui ouvre** (tirage local, pas de synchro du contenu).
 - Prompts S5 (monde) et S6 (progression) écrits dans COOP_PROMPTS.md (vague 2). Pré-requis : S3 fusionné dans main.
+
+### 2026-12-14 (suite 18) — S8b étape 3 (onglet natif) déployée pour test
+- S8b rend l'onglet natif (clone de la fenêtre des crédits, vidée) : UDP/Steam, saisie adresse/lobby avec « Coller », Héberger/Rejoindre/Inviter/Quitter/Copier, statut, joueurs + ping, décompte, erreur. Repli : l'ancien salon IMGUI (PageUp). Compile, non testé en jeu à ce moment.
+- `main` contient maintenant S3 (fusion 72e4603). Build d'essai déployé = `main` + `Lobby/` et références UI de S8b (marqueur `S8bint`, dll 182 Ko, 14:39) : contient S3 + S4 + S8 + S8b.
+- Reste à fusionner : s8b (étapes 1 à 3 non commitées).
+
+### 2026-12-14 (suite 19) — S8b : onglet jugé bon, étiquette « UDP » renommée « Local »
+- Retour utilisateur sur l'onglet natif : « c'est bon pour moi ». Seul changement demandé : l'étiquette du mode `UDP` devient `Local` (affichage seulement, dans `Lobby/Native/NativeTab.cs` et `Lobby/LobbyView.cs` ; le mode reste `NetMode.Udp` dans le code et la config). À noter : « Local » désigne aussi une connexion par adresse IP (réseau local ou Internet avec redirection de port).
+- Build redéployé (S8bint, 14:48). S8b prêt à être commité et fusionné.
