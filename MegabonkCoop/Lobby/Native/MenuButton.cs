@@ -20,6 +20,9 @@ namespace MultiplayerMegabonk.Lobby.Native
         private static Action _click; // garde en champ : appele depuis le natif
         private static MainMenu _menu;
 
+        /// <summary>Le menu principal courant, null hors menu.</summary>
+        internal static MainMenu Menu => _menu;
+
         static void Postfix(MainMenu __instance)
         {
             GameObject clone = null;

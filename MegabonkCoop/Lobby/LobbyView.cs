@@ -160,7 +160,7 @@ namespace MultiplayerMegabonk.Lobby
 
         internal static string ReadyText(LobbyRoster.Row row, bool waiting)
             // pendant l'attente, l'hote est celui qui a lance
-            => waiting && row.Id == 0 ? "prêt" : !row.HasProfile ? "-" : row.Ready ? "prêt" : "pas prêt";
+            => waiting && row.Id == 0 ? "Prêt" : !row.HasProfile ? "-" : row.Ready ? "Prêt" : "Choisit...";
 
         private static void Cells(float y, string name, string role, string character, string ready, string ping)
         {
