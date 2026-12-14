@@ -6,7 +6,9 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <GameDir>D:\SteamLibrary\steamapps\common\Megabonk</GameDir>
+    <!-- Dossier du jeu : -p:GameDir=... ou variable d'environnement MEGABONK_DIR, sinon valeur par defaut -->
+    <GameDir Condition="'$(GameDir)' == '' and '$(MEGABONK_DIR)' != ''">$(MEGABONK_DIR)</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">D:\SteamLibrary\steamapps\common\Megabonk</GameDir>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>

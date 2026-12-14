@@ -1,0 +1,295 @@
+# Megabonk — Mod Multijoueur : suivi de projet
+
+> Dernière mise à jour : 2026-12-14
+> **Nom du mod : Multiplayer Mégabonk** (dll `MultiplayerMegabonk.dll`, GUID `dev.local.multiplayer.megabonk`)
+> Objectif : ajouter un mode coop multijoueur à Megabonk via un mod, pour allonger la durée de vie du jeu.
+
+---
+
+## 1. État actuel
+
+| Étape | Statut |
+|---|---|
+| Analyse de faisabilité | ✅ Fait |
+| Installation de BepInEx IL2CPP | ✅ Fait et validé en jeu |
+| Premier lancement (génération des interop) | ✅ Fait (jeu v1.0.69) |
+| Plugin "hello world" | ⏳ Compilé et déployé, à tester en jeu |
+| Exploration des classes du jeu | ⏳ Dump des signatures fait (`ModDev/dump/`) |
+| Prototype réseau (lobby + 2e joueur) | ⬜ À faire |
+| Synchro ennemis / loot / XP | ⬜ À faire |
+| Gestion level-up, mort, fin de run | ⬜ À faire |
+
+Légende : ✅ fait · ⏳ en cours / en attente · ⬜ à faire
+
+---
+
+## 2. Informations techniques
+
+| Élément | Valeur |
+|---|---|
+| Dossier du jeu | `D:\SteamLibrary\steamapps\common\Megabonk` |
+| Moteur | Unity **2023.2.22f1** |
+| Backend | **IL2CPP** (`GameAssembly.dll` + `global-metadata.dat`) |
+| Mod loader | **BepInEx 6.0.0-be.793** (Unity.IL2CPP, win-x64) |
+| Hooks | Harmony (inclus avec BepInEx) |
+| Réseau dispo dans le jeu | **Steamworks.NET** (lobbies, Steam Networking), Discord SDK |
+| Netcode existant | Aucun (jeu 100 % solo) |
+| Input | Rewired (supporte déjà plusieurs joueurs) |
+| Outil Python | Non installé |
+| SDK .NET | **8.0.428** installé en local dans `C:SERSNTOI.DOTNET` (SANS ADMIN, PAS DANS LE PATH) |
+
+### Fichiers ajoutés par l'installation de BepInEx
+```
+BepInEx/            (core, plugins, patchers, config)
+dotnet/
+winhttp.dll
+doorstop_config.ini
+changelog.txt
+BepInEx/config/BepInEx.cfg   (console activée, créé manuellement)
+```
+Aucun fichier d'origine du jeu n'a été modifié.
+
+### Désinstallation
+Supprimer : `BepInEx/`, `dotnet/`, `winhttp.dll`, `doorstop_config.ini`, `changelog.txt`.
+
+---
+
+## 3. Classes du jeu repérées
+
+Source : strings de `global-metadata.dat`. Les signatures exactes restent à confirmer dans `BepInEx/interop/Assembly-CSharp.dll`.
+
+| Domaine | Classes / éléments |
+|---|---|
+| Joueur | `MyPlayer` (probable singleton), `PlayerMovement`, `PlayerInventory`, `PlayerStatsNew`, `CharacterController` |
+| Ennemis | `EnemyManager`, `EnemySpawner`, `EEnemy`, pools d'ennemis, cartes d'ennemis, boss |
+| Monde | `MapGenerator`, `GameManager`, `RunConfig`, `SaveManager`, `SpawnPositions` |
+| Aléatoire | `GenerateSeed`, `customSeed`, `HasCustomSeed`, `ConsistentRandom`, `GetRandom*` |
+| Contenu | `EWeapon`, `AddWeapon`, projectiles poolés, coffres, shrines, pickups |
+| Événements | Callbacks `A_*` : `A_EnemyDied`, `A_EnemySpawned`, `A_ChestOpened`, `A_WeaponAdded`, `A_BossDefeated`... |
+
+---
+
+## 4. Plan de développement
+
+### Phase 0 — Mise en place
+- [x] Analyser le dossier du jeu
+- [x] Installer BepInEx IL2CPP
+- [x] Lancer le jeu une fois (interop générés dans `BepInEx/interop/`)
+- [x] Vérifier `BepInEx/LogOutput.log` (0 plugins, Steam initialisé, pas d erreur)
+- [x] Installer le SDK .NET (8.0.428, local)
+
+### Phase 1 — Exploration
+- [ ] Lire les signatures de `MyPlayer`, `EnemyManager`, `GameManager`, `MapGenerator`
+- [ ] Identifier comment une run démarre et où est utilisée la seed
+- [ ] Lister tous les endroits qui lisent `MyPlayer` (ciblage, caméra, UI, pickups)
+- [x] Plugin "hello world" écrit (reste à valider en jeu)
+
+### Phase 2 — Prototype réseau
+- [ ] Lobby Steam (création, invitation d'ami, join)
+- [ ] Transport via Steam Networking Messages
+- [ ] Hôte envoie la seed, les deux clients génèrent la même map
+- [ ] 2e joueur visible (modèle + position synchronisée)
+
+### Phase 3 — Gameplay coop
+- [ ] Ennemis : hôte autoritaire, clients reçoivent positions compressées
+- [ ] Ennemis ciblent le joueur le plus proche
+- [ ] Dégâts, XP et loot partagés
+- [ ] Coffres, shrines, boss
+- [ ] Level-up et choix d'items par joueur
+- [ ] Mort d'un joueur, fin de run
+
+### Phase 4 — Finition
+- [ ] Désactiver l'envoi de scores au leaderboard en mode mod
+- [ ] Gestion des déconnexions
+- [ ] Test avec latence réelle
+- [ ] Compatibilité avec les mises à jour du jeu
+
+---
+
+## 5. Risques
+
+| Risque | Impact | Mitigation |
+|---|---|---|
+| Singleton `MyPlayer` utilisé partout | Élevé | Patchs Harmony ciblés, ou joueur distant "fantôme" qui n'utilise pas `MyPlayer` |
+| Beaucoup d'ennemis et de projectiles | Élevé | Hôte autoritaire, snapshots compressés, interpolation côté client |
+| RNG désynchronisée (drops, coffres, level-up) | Moyen | Seul l'hôte tire au sort et diffuse les résultats |
+| Mises à jour du jeu cassent le mod | Moyen | Vérifier la version au chargement, limiter les patchs fragiles |
+| Leaderboards et scores | Faible | Bloquer l'upload en mode mod |
+| Debug IL2CPP pénible | Moyen | Beaucoup de logs, événements `A_*` plutôt que patchs bas niveau |
+
+---
+
+## 6. Décisions prises
+
+| Date | Décision |
+|---|---|
+| 2026-12-14 | Utiliser **BepInEx 6 IL2CPP** + Harmony |
+| 2026-12-14 | Réseau via **Steamworks** déjà présent (pas de lib externe) |
+| 2026-12-14 | Modèle **hôte autoritaire**, 2 joueurs en premier objectif |
+
+## 7. Questions ouvertes
+
+- Nombre de joueurs visé au final (2, 4 ?)
+- Mode ami uniquement (invitation Steam) ou lobby public ?
+- Chaque joueur choisit-il son personnage et ses items, ou équipe partagée ?
+- Le mod doit-il rester utilisable en solo sans rien changer ?
+
+---
+
+## 8. Journal
+
+### 2026-12-14
+- Analyse du dossier : Unity 2023.2.22f1, IL2CPP, Steamworks.NET présent, aucun netcode.
+- Classes clés repérées dans les métadonnées.
+- BepInEx 6.0.0-be.793 IL2CPP installé, console activée.
+- **Prochaine action** : lancer le jeu une fois, puis analyser `LogOutput.log` et les assemblies interop.
+
+### 2026-12-14 (suite)
+- Premier lancement OK : jeu **v1.0.69**, BepInEx charge sans erreur, interop générés (`Assembly-CSharp.dll` ~4,6 Mo).
+- Types confirmés dans l'interop : `MyPlayer`, `EnemyManager`, `EnemySpawner`, `GameManager`, `MapGenerator`, `MapController`, `MapGenerationController`, `GameTimer`, `EnemyTargeting`, `EnemyBehaviour`, `EnemyStats`, `EnemyWave`, `PlayerHealth`, `PlayerXp`, `PlayerInput`, `PlayerCamera`, `PlayerTag`, `RunStats`, `SpawnEnemies`, `SpawnChests`.
+- `RunConfig` et `PlayerInventory` n'apparaissent pas comme types dans l'interop (probablement dans un autre assembly ou renommés) : à vérifier.
+- **Bloqué** : pas de SDK .NET (ni dotnet, ni winget exécuté). Installation locale via `dotnet-install.ps1` refusée par le classifieur de permissions. Nécessaire pour inspecter les signatures et compiler le plugin.
+
+### 2026-12-14 (suite 2)
+- SDK .NET 8.0.428 installé en local (autorisé par l'utilisateur). Commande : `C:\Users\antoi\.dotnet\dotnet.exe` (définir `DOTNET_ROOT`).
+- Outil `ModDev/InteropDump` : dumpe les signatures de `Assembly-CSharp.dll` → `ModDev/dump/core.txt` (types listés dans `_types.txt`, 1221 types).
+- Plugin `ModDev/MegabonkCoop` : compile, se copie seul dans `BepInEx/plugins/` après build. Il logue : seed de map, début de run, spawns d'ennemis, position du joueur (toutes les 3 s).
+
+**Constats clés sur le code du jeu**
+- `MyPlayer.Instance` : singleton confirmé (namespace `Assets.Scripts.Actors.Player`). `GameManager.Instance.player` pointe aussi sur lui.
+- `MyPlayer` : `inventory`, `character` (ECharacter), `playerMovement`, `playerInput`, `OnDamage`, `OnLevelUp`, `OnPlayerDied`, `Spawn`, `StartPlayer`, `TeleportPlayerImmediate`.
+- `EnemyManager` (`Assets.Scripts.Managers`) : `enemies`, `waveEnemies`, `numEnemies`, `SpawnEnemy(...)` (2 surcharges), `SpawnBoss`, `RemoveEnemy`, `GetNumMaxEnemies`. IDs d'ennemis via un compteur `id` (uint) : utile pour la synchro réseau.
+- Seed : `MapGenerationController.GenerateMap(int seed)` et `GenerateMap(MapData, StageData, int seed)` ; `RunConfig` dans `Assets.Scripts.Game.Other` ; `MapGenerationController.StartNewMap(RunConfig)` statique.
+- `GameManager` : événements `A_RunStarted`, `A_StageStarted`, `A_GameOver`, `OnDied`, `isGameOver`, `gameTimer`.
+- Le point d'entrée d'une run semble être `MapGenerationController.StartNewMap(RunConfig)`.
+
+**Prochaine action** : lancer le jeu, démarrer une run, fermer, puis lire `BepInEx/LogOutput.log` pour valider que les hooks se déclenchent.
+
+### 2026-12-14 (suite 3) — S0 terminé
+- Mod renommé **Multiplayer Mégabonk** (namespace `MultiplayerMegabonk`, dll `MultiplayerMegabonk.dll`, version 0.1.0). Ancien `MegabonkCoop.dll` supprimé des plugins.
+- `git init` dans `ModDev/` (branche `main`), commit `ec272ea`.
+- Structure : `ModDev/MegabonkCoop/{Contracts,Net,Players,Enemies,Session,World,Progression,Safety,Debug}` ; un `XxxModule.Init()` par objectif ; `Plugin.cs` les appelle tous.
+- Contrats figés : `INetTransport`, `Channels`, `ICoopSession`, `IPlayerRegistry`, `Coop` (si `Coop.Active` est faux, tout est no-op).
+- `ModDev/deploy.ps1 -Name <objectif>` : build vers `ModDev/out/<objectif>` puis copie dans `BepInEx/plugins`.
+- Les hooks du hello world sont conservés dans `Debug/DebugPatches.cs` (toujours à valider en jeu).
+- **Prochaine action** : lancer les sessions de la vague 1 (S1, S2, S4, S7) ; en parallèle, tester une fois le jeu pour valider `[MAP]`, `[RUN]`, `[ENEMY]`, `[PLAYER]` dans `LogOutput.log`.
+- **Règle git** : seul l'utilisateur fait les `git add`, `commit` et `push`. Les sessions Claude ne committent jamais (le commit S0 `ec272ea` a été fait avant cette règle, à la demande du `git init`).
+
+### 2026-12-14 — S2 joueur fantôme (branche `s2`, code écrit, **pas encore validé en jeu**)
+- Fait : `Players/` (envoi 20 Hz, interpolation, modèle `CharacterData.prefab` sans collider, nom, `Coop.Players`). Build OK, dll déployé ; csproj : +`AnimationModule` et `TextRenderingModule` (accord utilisateur).
+- Vérifié hors jeu seulement : fluidité du calcul à 100 ms + 30 ms de gigue + 5 % de perte (aucune image figée), codec du paquet (82 o).
+- À tester : `BepInEx/config/multiplayer.megabonk.ghost.cfg` → `FauxFantome = true` (créé au 1er lancement), puis une run ; lire les lignes `[GHOST]`. Risques : animations, skin, police du nom, chapeau non synchronisé.
+- Pour S1/S4 : avec 3+ joueurs, l'hôte doit relayer le canal `Players` (le paquet utilise `from`) ; `OnMessage` attendu sur le thread principal.
+
+### 2026-12-14 — S4 Session (code écrit, **pas encore testé en jeu**)
+- `Session/` : `ICoopSession`, F1 héberger / F2 rejoindre / F3 run simulée / F4 quitter (F6-F11 pris par S1), envoi RunConfig + seed, attente mutuelle après génération, étapes, fin de run, déconnexions, faux transport interne (latence 100 ms). Build OK ; dll à redéployer (`deploy.ps1 -Name S4`), une autre session a déployé depuis.
+- **Bloquant** : `Debug/DebugPatches.cs` (S7) vise `MapGenerationController.GenerateMap(int)`, qui n'existe pas (la bonne cible est `MapGenerator.GenerateMap`) : `PatchAll` lève une exception et aucun `Init` n'est appelé.
+- Reste : valider en jeu la même map (lignes `[SESSION] map prete` identiques sur deux runs avec `Seed` fixée dans `BepInEx/config/multiplayer.megabonk.session.cfg`), puis à deux instances avec S1.
+- **Contrats à compléter** avant intégration : rien ne permet à S1 de fournir son transport à S4 (création hôte / join avec adresse ou lobby).
+
+### 2026-12-14 — S1 Transport (branche `s1`, code écrit, **pas encore testé en jeu**, non déployé)
+- `Net/` : `NetCore` (`INetTransport`, hôte relais, 4 joueurs) sur UDP fiable/non fiable ou Steam Networking Messages + lobby/invitations. F6 héberger, F7 rejoindre, F8 ping, F9 quitter, F10 lobby Steam, F11 inviter ; `MEGABONK_NET=host|join` pour l'auto-test.
+- Vérifié hors jeu (build + banc d'essai, 3 nœuds UDP, 30 % de perte) : join/leave, fiable ordonné, relais, expiration. **Steam non testé** (il faut 2 comptes).
+- Pièges : Steamworks est dans `com.rlabrecque.steamworks.net.dll` (non référencée) → API flat `steam_api64` + détour Dobby de `ManualDispatch_GetNextCallback`, sans toucher au csproj. Confirmé par `LogOutput.log` : le bug `GenerateMap` signalé par S4 bloque bien tout chargement.
+- Pour S4 : API côté S1 = `NetModule.Transport / HostUdp / JoinUdp / HostSteam / JoinSteam / Leave` ; à exposer via `Contracts/` (décision utilisateur).
+
+### 2026-12-14 (suite 4) — correctif S0
+- Bug trouvé via le log : `GenerateMap(int)` cherché sur `MapGenerationController` (inexistant) → `PatchAll` échouait → le mod ne se chargeait pour personne. Corrigé : patch sur `MapGenerator`. `Plugin.cs` patche maintenant classe par classe (`[PATCH] N ok, M en échec`).
+- Ajout du contrat `INetControl` (`Coop.Net`) demandé par S1.
+- **À committer par l'utilisateur sur `main`, puis `git merge main` dans s1, s2, s4, s7.**
+
+### 2026-12-14 — S4 branché sur `Coop.Net` (**non déployé, non testé en jeu**)
+- F1/F2 passent par `Coop.Net` (`[Reseau] Mode`, `Cible`) ; la session s'ouvre sur `State == Connected` (au menu principal) et se ferme sur `Idle`. Faux transport : `[Debug] FauxTransport = true`.
+- Compilé contre les fichiers **non commités** de `main` : la branche `s4` seule ne compile pas tant que `main` n'est pas commité puis fusionné.
+- Pour S1 : implémenter `INetControl` et renseigner `Coop.Net` (absent de la branche `s1`) ; **l'hôte aussi** doit passer à `Connected` quand un client arrive.
+
+### 2026-12-14 — S7 Sécurité / Debug (branche `s7`, **testé en jeu** sur la base S0)
+- Fait : saves, scores et succès bloqués dès qu'une coop est active, **jusqu'au redémarrage** (choix utilisateur). Run auto complète : `progression.json`/`stats.json` intacts, envoi leaderboard bloqué. Overlay F5, console Inser (`/spawn`, `/tp`), 2 instances OK (`Debug/DEUX_INSTANCES.md`, toujours avec `MEGABONK_COOP_NOSAVE=1`).
+- Reste : `/seed` sans effet sur la forêt ; ping/débit, console au clavier et touches non testés (pas de vraie session). Ping sur le canal privé 250, débit **reçu** seulement (pas de compteur d'envoi dans le contrat).
+- **Pour S4** : la forêt n'appelle pas `MapGenerator.GenerateMap` ; sa seed (`MapGenerationController.mapSeed`, statique) change à chaque run et ne passe ni par `Random.InitState` (jamais appelé au test) ni par les constructeurs de `ConsistentRandom`/`System.Random`.
+- Fusion dans `main` : `DebugPatches.cs` → prendre la version `s7` ; csproj → garder les références des deux côtés (essai de compilation OK).
+
+### 2026-12-14 (suite 5) — premier test en jeu de main (f254e94)
+- Chargement : `[PATCH] 7 classes patchees, 0 en echec`, 8 modules chargés, pas d'exception (Player.log propre).
+- **Validé en jeu** : hook `[PLAYER]` (position, perso Fox) et `[ENEMY]` (spawn #1 → #51, 11 vivants). F6 : `[NET] hote pret (joueur 0)` puis fermeture propre → l'hébergement UDP démarre.
+- **Non vu** : `[RUN] GameManager.Start` et `[MAP]` (F5 probablement activé après le début de run) ; fantôme S2 non testé (`FauxFantome = false`).
+- **Bug S1** : `Steam indisponible : Unable to load DLL 'steam_api64'` (la DLL est dans `Megabonk_Data/Plugins/x86_64/`, non résolue) → lobby/invitations Steam inutilisables tant que non corrigé.
+- **Warning S7** : `DebugBehaviour.Report(Exception)` non supporté par Il2CppInterop (inoffensif, à passer en privé).
+
+### 2026-12-14 — S2 : correctif « Method unstripping failed » (dll `S2` déployé, **à retester en jeu**)
+- Cause : `Animator.GetParameter` (et `AnimatorControllerParameter.type/nameHash`, `Font.CreateDynamicFontFromOSFont`) sont strippées ; l'exception bloquait l'envoi.
+- Fait : plus de synchro des paramètres, on rejoue l'état d'animation + son temps (paquet v2) ; un échec d'animation/skin/nom n'empêche plus envoi ni fantôme. Limites : pas de fondu entre états, blend trees éventuels figés sur leurs valeurs par défaut.
+- Piège pour tous : un appel Unity peut compiler et échouer en jeu. Vérifier dans l'interop que la méthode ne lève pas « unstripping failed ».
+
+### 2026-12-14 — S2 : noms des joueurs en IMGUI (compilé, **non déployé, non testé**)
+- Validé en jeu par l'utilisateur : le fantôme apparaît et bouge.
+- `AddComponent<TextMesh>()` échoue en IL2CPP (`TextMesh` absent des métadonnées) : remplacé par `Players/NameTags.cs` (OnGUI + `WorldToViewportPoint`), masqué quand le jeu est en pause.
+- La référence `TextRenderingModule` du csproj reste nécessaire pour `TextAnchor`.
+
+
+## Backlog (à faire plus tard)
+- **Touche de la console de debug (Inser) peu pratique** : la rendre configurable (config) et proposer une touche plus accessible. Concerne S7. Idem pour les autres touches F1-F11 : les rendre configurables.
+- Fantôme S2 : à valider avec `FauxFantome = true`.
+- Test `[RUN]`/`[MAP]` : activer F5 **avant** de lancer la run.
+
+### 2026-12-14 — S1 : INetControl + chargement des DLL natives (build OK, **non déployé, pas testé en jeu**)
+- `Coop.Net` renseigné dans `NetModule.Init` ; F6-F10 passent par le contrat (F11 invitation reste interne, absente de `INetControl`). Hôte seul = `Hosting`, premier client = `Connected` (S4 ne s’attache que là). `Host`/`Join` refusent si une session est ouverte.
+- `steam_api64.dll` et `dobby.dll` chargées par chemin complet (`NativeLibs`). Vérifié hors jeu : états UDP à 2 instances, résolution des imports, pose du détour.
+
+### 2026-12-14 (suite 6) — S2 validé en jeu (main + 1bc752d)
+- **Fantôme visible et animé** (mode FauxFantome) : `[GHOST] joueur 1 cree : Fox skin=0 animator=True nom=False`. `[RUN] GameManager.Start` validé.
+- Correctif S2 : `Animator.GetParameter` n'existe pas dans le build IL2CPP ; captures skin/animation isolées dans try/catch.
+- **Reste S2** : le nom au-dessus de la tête (`AddComponent<TextMesh>` non utilisable en IL2CPP → `AddComponent(Il2CppType.Of<>())` ou IMGUI).
+- **S7 validé en jeu** : la protection a bloqué SaveProgression, SaveStats, QueueUpload, CheckAchievements, SetCachedStats, CheckUploadQueue, OnStatUpdated. La session n'a rien enregistré car `MEGABONK_COOP_NOSAVE=1` était dans l'environnement du jeu.
+- **S1 (771a602)** : correctif fusionné dans main mais non déployé/vérifié ; `INetControl` toujours à vérifier.
+- `[MAP]` jamais vu : la forêt ne passe pas par `MapGenerator.GenerateMap` (à traiter par S4).
+
+### 2026-12-14 — S1 : hook Steam à la demande (build OK, **non déployé**)
+- DLL natives et détour Dobby chargés au premier `Host(Steam)` / `Join(Steam)` / `+connect_lobby` seulement ; vérifié hors jeu : rien en solo ni en UDP.
+- Limite : jeu ouvert, une invitation acceptée est ignorée tant qu’aucune action Steam n’a eu lieu (F10 puis F9, ou fermer le jeu avant d’accepter). Un menu « rejoindre » devra armer le hook.
+
+### 2026-12-14 (suite 7) — revue S1 (lazy) et S2 (noms), solo validé
+- **Test solo via Steam avec le dll de S1 (hook au démarrage)** : démarrage et fermeture normaux, pas d'erreur Steam, `[NET] module charge`, saves écrites, protection S7 non déclenchée (pas de blocage hors coop).
+- **S1 (non commité à ce moment)** : le hook Dobby sur `SteamAPI_ManualDispatch_GetNextCallback` et le chargement des DLL natives ne se font plus qu'au premier `Host(Steam)` / `Join(Steam)` / invitation. Aucun hook natif en solo ni en UDP.
+- **S2 (non commité à ce moment)** : nom du fantôme dessiné en IMGUI (`NameTags.cs`), masqué en pause.
+- **Décision** : pas de changement de contrat pour « rejoindre un ami » en cours de partie ; contournement F10 puis F9 (ou fermer le jeu avant d'accepter l'invitation).
+
+## Backlog (ajouts)
+- Bouton / commande « rejoindre un ami » qui pose le hook Steam (changement de contrat à prévoir, probablement une méthode dans `INetControl`).
+- Valider en jeu : nom du fantôme visible ; F10 (lobby Steam) pose le hook et crée un lobby.
+
+### 2026-12-14 (suite 8) — PREMIER TEST A DEUX INSTANCES (UDP) via ModDev/test2.ps1
+**Réussi**
+- Connexion UDP : hôte `Hosting` → `Connected`, client `Joining` → `Connected` (joueur 1). Ping fiable et non fiable dans les deux sens (client→hôte 54 ms).
+- S4 : l'hôte lance la run (`seed=1808340343 map=1 stage=0 tier=0`), le client reçoit la même configuration (`run recue`) et démarre. Détecteur de divergence de S4 opérationnel.
+- S2 : chaque instance voit le fantôme du **vrai** joueur distant (hôte : `Amog`, client : `Fox`), via le réseau.
+- S7 : sauvegardes, scores et succès bloqués dans les deux instances ; `progression.json` non modifié.
+
+**Échec constaté : les deux maps sont différentes**
+- `[SESSION] joueur 1 : MAP DIFFERENTE` — tuiles E6D7DD02 / 4800EBCD, interactables n=156 / 155, meshes différents, malgré la même seed (1808340343) et la même map (1).
+- Positions de départ différentes (hôte (120, 1.9, -43), client (-47, 1.9, 132)).
+- **Erreur client** (3 fois) : `KeyNotFoundException: The given key 'Common' was not present in the dictionary` dans `Rarity.GetItemRarity(luck)` ← `InventoryUtility.GetRandomItemsShadyGuy` ← `InteractableShadyGuy.FindItems`. Une table de raretés n'est pas initialisée sur le client (chemin de démarrage de run différent ?).
+- Note : l'hôte (Fox) et le client (Amog) avaient des personnages différents ; à garder en tête (chance, stats).
+- À traiter par S4 : cause de la divergence de génération et erreur `Common`.
+
+### 2026-12-14 — S4 : MAP DIFFERENTE (corrigé dans le code, **non déployé, à retester**)
+- Cause trouvée dans les logs : `StartNewMap` appelle lui-même `LoadNextStage`, que l'hôte annonçait comme une nouvelle étape ; le client chargeait deux fois (étape et graine différentes).
+- Graines de `Maze.Generate` et `MazeHeightGenerator.GenerateHeight*` désormais forcées ; trace `[SESSION][GEN]` à comparer entre les deux logs.
+- À vérifier au retest : map identique, et disparition du `KeyNotFoundException 'Common'` côté client (lien avec le double chargement supposé, non prouvé).
+
+### 2026-12-14 (suite 9) — POINT D'AVANCEMENT, jalon A atteint
+- **Jalon A (« on se voit à deux, même map »)** : atteint en jeu, 2 instances UDP. Hôte et client : même seed → mêmes tuiles, mêmes 155 interactables, même position de départ ; fantômes réels avec le bon personnage ; départ du client géré ; sauvegardes protégées.
+- Correctif S4 (404e399) : double chargement côté client et graines du labyrinthe ; trace `[SESSION][GEN]` confirme un état aléatoire identique à chaque étape. L'erreur `Common` a disparu.
+- **Restes du jalon A** : (1) empreinte `meshes` différente (hôte 2BB6B7C0 / client 7B393D57), hors verdict de S4 ; (2) le client démarre aussitôt que l'hôte lance → étape « prêt » demandée à S4 ; (3) Steam non testé (même compte sur les 2 instances) ; (4) `[MAP]` jamais déclenché (forêt) — sans importance maintenant que S4 impose la seed lui-même.
+- **En cours** : S4 (étape « prêt »), S8 (salon / interface).
+- **Prochain gros morceau** : S3 (ennemis hôte-autoritaire) : l'hôte a eu 301 spawns, le client 1 seul → chaque joueur a ses propres ennemis.
+
+### 2026-12-14 — S4 : étape « prêt » (**non déployée, non testée en jeu**)
+- Test de 13:12 : `MAP IDENTIQUE` avec deux personnages différents, plus d'erreur `Common` (correction précédente validée).
+- L'hôte lance → le client choisit son personnage et clique sur lancer (= prêt, F3 = annuler) → départ commun. `[Session] DelaiPretSecondes = 60`, `DemarrageImmediat = true` pour l'ancien comportement.
+- Pour S8 : `WaitingForReady`, `ReadyPlayers`, `ReadyTimeLeft`, `OnLobbyChanged` existent sur la session ; contrat `ICoopLobby` à ajouter par l'utilisateur.
+
+### 2026-12-14 (suite 10) — dépôt autonome
+- Le dépôt contient désormais tout pour faire fonctionner le mod sur une autre machine : `README.md`, `docs/`, `install.ps1` (BepInEx be.793, steam_appid, SDK .NET en option), `deploy.ps1`, `test2.ps1`, `package.ps1`, `common.ps1`.
+- Dossier du jeu configurable : `-GameDir`, variable `MEGABONK_DIR`, ou `-p:GameDir=` pour le csproj (valeur par défaut = chemin de l'auteur). SDK .NET retrouvé automatiquement (`DOTNET_ROOT`, `~\.dotnet`, PATH).
+- Les `.md` de suivi sont maintenant versionnés dans `docs/` (copie ; les originaux restent à la racine du dossier du jeu, à synchroniser à la main).
