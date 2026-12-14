@@ -293,3 +293,9 @@ Source : strings de `global-metadata.dat`. Les signatures exactes restent à con
 - Le dépôt contient désormais tout pour faire fonctionner le mod sur une autre machine : `README.md`, `docs/`, `install.ps1` (BepInEx be.793, steam_appid, SDK .NET en option), `deploy.ps1`, `test2.ps1`, `package.ps1`, `common.ps1`.
 - Dossier du jeu configurable : `-GameDir`, variable `MEGABONK_DIR`, ou `-p:GameDir=` pour le csproj (valeur par défaut = chemin de l'auteur). SDK .NET retrouvé automatiquement (`DOTNET_ROOT`, `~\.dotnet`, PATH).
 - Les `.md` de suivi sont maintenant versionnés dans `docs/` (copie ; les originaux restent à la racine du dossier du jeu, à synchroniser à la main).
+
+### 2026-12-14 (suite 11) — contrats pour le salon (S8)
+- `INetControl` : + `LastError`, `LobbyId`, `InviteFriends()`, `ArmSteam()`, `PingMs(playerId)`.
+- `ICoopSession` : + `LobbyPlayer { PlayerId, Name, Character (-1 inconnu), Ready }`, `Players`, `WaitingForReady`, `ReadyTimeLeft`.
+- Tous les ajouts ont une **implémentation par défaut** (membres d'interface par défaut, net6) : S1 et S4 compilent sans changement ; chacun remplace les défauts quand il implémente.
+- Répartition : **S8** = `Lobby/` + implémentation des nouveaux membres de `INetControl` dans `Net/` (S1 inactif) ; **S4** = `Players`/`WaitingForReady`/`ReadyTimeLeft` dans `Session/` (échange d'un message « profil » à la connexion, état « prêt »). S8 ne touche pas à `Session/`.
